@@ -1,0 +1,191 @@
+name: Build & Publish Release APK
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+    inputs:
+      bump_type:
+        description: "Tipe kenaikan versi (patch / minor / major)"
+        required: false
+        default: "patch"
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Bump version & update history
+        id: bump
+        run: |
+          python3 - << 'EOF'
+          import json, os, datetime
+
+          props_path = "version.properties"
+          props = {}
+          if os.path.exists(props_path):
+              with open(props_path, "r", encoding="utf-8") as f:
+                  for line in f:
+                      if "=" in line:
+                          k, v = line.strip().split("=", 1)
+                          props[k.strip()] = v.strip()
+
+          old_code = int(props.get("VERSION_CODE", "0"))
+          old_name = props.get("VERSION_NAME", "1.0.0")
+          parts = [int(x) for x in (old_name.split(".") + ["0", "0", "0"])[:3]]
+
+          bump_type = os.environ.get("BUMP_TYPE", "patch")
+          if bump_type == "major":
+              parts[0] += 1
+              parts[1] = 0
+              parts[2] = 0
+          elif bump_type == "minor":
+              parts[1] += 1
+              parts[2] = 0
+          else:
+              parts[2] += 1
+
+          new_code = old_code + 1
+          new_name = f"{parts[0]}.{parts[1]}.{parts[2]}"
+          today = datetime.date.today().isoformat()
+          commit_msg = os.environ.get("COMMIT_MSG", "Automated release build")
+
+          with open(props_path, "w", encoding="utf-8") as f:
+              f.write(f"VERSION_CODE={new_code}\n")
+              f.write(f"VERSION_NAME={new_name}\n")
+
+          hist_path = "version-history.json"
+          history = []
+          if os.path.exists(hist_path):
+              with open(hist_path, "r", encoding="utf-8") as f:
+                  try:
+                      history = json.load(f)
+                  except json.JSONDecodeError:
+                      history = []
+
+          entry = {
+              "versionCode": new_code,
+              "versionName": new_name,
+              "date": today,
+              "notes": commit_msg
+          }
+          history.insert(0, entry)
+
+          with open(hist_path, "w", encoding="utf-8") as f:
+              json.dump(history, f, indent=2)
+              f.write("\n")
+
+          changelog_path = "CHANGELOG.md"
+          new_section = f"## [{new_name}] (Code: {new_code}) - {today}\n- {commit_msg}\n\n"
+          if os.path.exists(changelog_path):
+              with open(changelog_path, "r", encoding="utf-8") as f:
+                  content = f.read()
+              header = "# Version History\n\n"
+              if content.startswith(header):
+                  rest = content[len(header):]
+                  updated = header + new_section + rest
+              else:
+                  updated = header + new_section + content
+          else:
+              updated = "# Version History\n\n" + new_section
+
+          with open(changelog_path, "w", encoding="utf-8") as f:
+              f.write(updated)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"version_name={new_name}\n")
+              out.write(f"version_code={new_code}\n")
+              out.write(f"release_notes={commit_msg}\n")
+          EOF
+        env:
+          BUMP_TYPE: ${{ github.event.inputs.bump_type || 'patch' }}
+          COMMIT_MSG: ${{ github.event.head_commit.message }}
+
+      - name: Commit version bump & history
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add version.properties version-history.json CHANGELOG.md
+          git diff --staged --quiet || git commit -m "chore(release): v${{ steps.bump.outputs.version_name }} (${{ steps.bump.outputs.version_code }}) [skip ci]"
+          git push
+
+      - name: Prepare Keystore (Decode or Auto-Generate)
+        id: keystore
+        run: |
+          if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+            echo "Using repository secret keystore..."
+            echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > release.jks
+            echo "store_pass=${{ secrets.KEYSTORE_PASSWORD }}" >> "$GITHUB_ENV"
+            echo "key_alias=${{ secrets.KEY_ALIAS }}" >> "$GITHUB_ENV"
+            echo "key_pass=${{ secrets.KEY_PASSWORD }}" >> "$GITHUB_ENV"
+          else
+            echo "KEYSTORE_BASE64 not set. Generating temporary release keystore..."
+            GEN_PASS="ChargerNotif_$(date +%s)_Key"
+            GEN_ALIAS="chargernotif"
+            keytool -genkeypair \
+              -v \
+              -keystore release.jks \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -alias "$GEN_ALIAS" \
+              -storepass "$GEN_PASS" \
+              -keypass "$GEN_PASS" \
+              -dname "CN=ChargerNotif, OU=DIY, O=ChargerNotif, L=Tangerang, S=Banten, C=ID"
+            echo "store_pass=$GEN_PASS" >> "$GITHUB_ENV"
+            echo "key_alias=$GEN_ALIAS" >> "$GITHUB_ENV"
+            echo "key_pass=$GEN_PASS" >> "$GITHUB_ENV"
+          fi
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build Signed Release APK
+        env:
+          KEYSTORE_FILE: ${{ github.workspace }}/release.jks
+          KEYSTORE_PASSWORD: ${{ env.store_pass }}
+          KEY_ALIAS: ${{ env.key_alias }}
+          KEY_PASSWORD: ${{ env.key_pass }}
+        run: ./gradlew assembleRelease
+
+      - name: Prepare Release APK File
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk ChargerNotif-v${{ steps.bump.outputs.version_name }}-release.apk
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.bump.outputs.version_name }}
+          name: ChargerNotif v${{ steps.bump.outputs.version_name }} (Build ${{ steps.bump.outputs.version_code }})
+          body: |
+            ### Perubahan pada rilis ini:
+            - ${{ steps.bump.outputs.release_notes }}
+
+            **Version Code:** `${{ steps.bump.outputs.version_code }}`
+          files: |
+            ChargerNotif-v${{ steps.bump.outputs.version_name }}-release.apk
+          draft: false
+          prerelease: false
+
+      - name: Clean up Keystore
+        if: always()
+        run: rm -f release.jks
