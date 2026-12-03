@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 27,
+    "versionName": "1.0.26",
+    "date": "2026-12-03",
+    "notes": "Update PrefsManager.kt"
+  },
+  {
     "versionCode": 26,
     "versionName": "1.0.25",
     "date": "2026-12-03",
