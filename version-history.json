@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 40,
+    "versionName": "1.0.39",
+    "date": "2026-12-03",
+    "notes": "Update BatteryMonitorService.kt"
+  },
+  {
     "versionCode": 39,
     "versionName": "1.0.38",
     "date": "2026-12-03",
