@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 25,
+    "versionName": "1.0.24",
+    "date": "2026-12-03",
+    "notes": "Create MainActivity.kt"
+  },
+  {
     "versionCode": 24,
     "versionName": "1.0.23",
     "date": "2026-12-03",

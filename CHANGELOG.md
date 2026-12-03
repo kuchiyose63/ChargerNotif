@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.24] (Code: 25) - 2026-12-03
+- Create MainActivity.kt
+
 ## [1.0.23] (Code: 24) - 2026-12-03
 - Create layout/activity_main.xml
 
