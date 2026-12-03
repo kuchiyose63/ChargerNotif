@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 17,
+    "versionName": "1.0.16",
+    "date": "2026-12-03",
+    "notes": "Delete ic_battery_bolt.xml"
+  },
+  {
     "versionCode": 16,
     "versionName": "1.0.15",
     "date": "2026-12-03",

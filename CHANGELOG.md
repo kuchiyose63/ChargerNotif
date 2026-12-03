@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.16] (Code: 17) - 2026-12-03
+- Delete ic_battery_bolt.xml
+
 ## [1.0.15] (Code: 16) - 2026-12-03
 - Update AndroidManifest.xml
 
