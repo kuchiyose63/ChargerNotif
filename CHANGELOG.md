@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.46] (Code: 47) - 2026-12-03
+- Create AppPowerMonitorHelper.kt
+
 ## [1.0.45] (Code: 46) - 2026-12-03
 - Create VoiceRecorderHelper.kt
 

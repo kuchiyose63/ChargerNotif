@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 47,
+    "versionName": "1.0.46",
+    "date": "2026-12-03",
+    "notes": "Create AppPowerMonitorHelper.kt"
+  },
+  {
     "versionCode": 46,
     "versionName": "1.0.45",
     "date": "2026-12-03",
