@@ -40,8 +40,27 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
     private var isReceiverRegistered = false
     private var savedAlarmVolume: Int? = null
 
+    // State pengulangan suara sampai tombol Stop ditekan
+    private var isVoiceLoopActive = false
+    private var repeatCount = 0
+    private var activeLoopEvent: AlertEvent? = null
+    private var activeLoopFullText: String = ""
+    private var activeLoopTelemetryText: String = ""
+    private var activeAlertNotifId: Int = 0
+
     private val stabilizationRunnable = Runnable {
         handleChargerStabilized()
+    }
+
+    private val repeatVoiceRunnable = Runnable {
+        if (isVoiceLoopActive && repeatCount < MAX_REPEAT_COUNT) {
+            repeatCount++
+            val event = activeLoopEvent ?: return@Runnable
+            vibrateOnce()
+            playSingleVoiceCycle(event, activeLoopFullText, activeLoopTelemetryText)
+        } else {
+            stopVoiceLoop()
+        }
     }
 
     private enum class AlertEvent {
@@ -57,6 +76,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
             when (intent.action) {
                 Intent.ACTION_POWER_CONNECTED -> {
                     lowBatAlerted = false
+                    stopVoiceLoop()
                     mainHandler.removeCallbacks(stabilizationRunnable)
                     mainHandler.postDelayed(stabilizationRunnable, STABILIZATION_DELAY_MS)
                 }
@@ -70,6 +90,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
 
                     // Jangan bunyikan notif dicabut jika baterai sudah mencapai target penuh
                     if (pct >= prefs.fullBatteryThreshold) {
+                        stopVoiceLoop()
                         return
                     }
 
@@ -89,7 +110,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                             telemetryLine = "Sisa Baterai: $pct%",
                             spokenText = spoken,
                             telemetryOnlySpoken = "Sisa baterai $pct persen.",
-                            openPopup = false
+                            openPopup = prefs.showPopupAlert
                         )
                     }
                 }
@@ -271,6 +292,16 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         prefs = PrefsManager(this)
 
         when (intent?.action) {
+            ACTION_STOP_VOICE -> {
+                stopVoiceLoop()
+                if (activeAlertNotifId != 0) {
+                    val manager = getSystemService(NotificationManager::class.java)
+                    manager.cancel(activeAlertNotifId)
+                    activeAlertNotifId = 0
+                }
+                return START_STICKY
+            }
+
             ACTION_TEST_VOICE -> {
                 val telemetry = BatteryTelemetryHelper.readTelemetry(this, prefs)
                 val maSample = if (telemetry.absCurrentMa > 0) telemetry.absCurrentMa else 650
@@ -305,7 +336,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                     telemetryLine = "Baterai: ${telemetry.percentage}% • Selesai: ${telemetry.finishTimeFormatted}",
                     spokenText = spoken,
                     telemetryOnlySpoken = telemetryOnly,
-                    openPopup = prefs.showPopupAlert && eventEnum != AlertEvent.UNPLUGGED,
+                    openPopup = prefs.showPopupAlert,
                     bypassQuietHours = true
                 )
                 return START_STICKY
@@ -330,11 +361,11 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
             localTts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {}
                 override fun onDone(utteranceId: String?) {
-                    restoreAlarmVolumeIfNeeded()
+                    onSingleCycleFinished()
                 }
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
-                    restoreAlarmVolumeIfNeeded()
+                    onSingleCycleFinished()
                 }
             })
             localTtsReady = true
@@ -420,21 +451,57 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun dispatchVoiceOutput(
+    private fun startVoiceLoop(
         event: AlertEvent,
         fullSpokenText: String,
         telemetryOnlySpoken: String
     ) {
         if (prefs.voiceMode == PrefsManager.VOICE_MODE_OFF) return
+        if (!prefs.overrideSilentDnd && isDeviceSilentOrDnd()) return
 
-        // Jika overrideSilentDnd = OFF dan HP sedang Silent atau DND, bungkam suara bicara
-        if (!prefs.overrideSilentDnd && isDeviceSilentOrDnd()) {
-            return
-        }
+        mainHandler.removeCallbacks(repeatVoiceRunnable)
+        isVoiceLoopActive = true
+        repeatCount = 1
+        activeLoopEvent = event
+        activeLoopFullText = fullSpokenText
+        activeLoopTelemetryText = telemetryOnlySpoken
 
         boostAlarmVolumeTemporarily()
+        playSingleVoiceCycle(event, fullSpokenText, telemetryOnlySpoken)
+    }
+
+    fun stopVoiceLoop() {
+        isVoiceLoopActive = false
+        repeatCount = 0
+        activeLoopEvent = null
+        mainHandler.removeCallbacks(repeatVoiceRunnable)
+        onlineAudioPlayer.releasePlayer()
+        try {
+            localTts?.stop()
+        } catch (_: Exception) {
+        }
+        restoreAlarmVolumeIfNeeded()
+    }
+
+    private fun onSingleCycleFinished() {
+        if (isVoiceLoopActive && repeatCount < MAX_REPEAT_COUNT) {
+            mainHandler.removeCallbacks(repeatVoiceRunnable)
+            mainHandler.postDelayed(repeatVoiceRunnable, REPEAT_GAP_MS)
+        } else {
+            stopVoiceLoop()
+        }
+    }
+
+    private fun playSingleVoiceCycle(
+        event: AlertEvent,
+        fullSpokenText: String,
+        telemetryOnlySpoken: String
+    ) {
+        if (!isVoiceLoopActive) return
 
         when (prefs.voiceMode) {
+            PrefsManager.VOICE_MODE_OFF -> stopVoiceLoop()
+
             PrefsManager.VOICE_MODE_CUSTOM_MP3 -> {
                 val selectedUri = when (event) {
                     AlertEvent.SLOW_CHARGER -> prefs.mp3UriSlow.ifBlank { prefs.mp3UriPlug }
@@ -449,13 +516,15 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                     speed = prefs.voiceSpeed,
                     pitch = prefs.voicePitch,
                     onComplete = {
+                        if (!isVoiceLoopActive) return@playCustomUri
                         if (prefs.speakTelemetryAfterMp3 && telemetryOnlySpoken.isNotBlank()) {
                             speakOnlineWithLocalFallback(telemetryOnlySpoken)
                         } else {
-                            restoreAlarmVolumeIfNeeded()
+                            onSingleCycleFinished()
                         }
                     },
                     onError = {
+                        if (!isVoiceLoopActive) return@playCustomUri
                         speakOnlineWithLocalFallback(fullSpokenText)
                     }
                 )
@@ -477,13 +546,15 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun speakOnlineWithLocalFallback(text: String) {
+        if (!isVoiceLoopActive) return
         onlineAudioPlayer.speakOnlineAi(
             text = text,
             prefs = prefs,
             onComplete = {
-                restoreAlarmVolumeIfNeeded()
+                onSingleCycleFinished()
             },
             onFallbackLocal = { translatedOrOriginalText ->
+                if (!isVoiceLoopActive) return@speakOnlineAi
                 if (localTtsReady) {
                     speakWithLocalTts(translatedOrOriginalText)
                 } else {
@@ -523,7 +594,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
             playOptionalBeep()
             val delayMs = if (prefs.useBeep) 360L else 0L
             mainHandler.postDelayed({
-                dispatchVoiceOutput(event, spokenText, telemetryOnlySpoken)
+                startVoiceLoop(event, spokenText, telemetryOnlySpoken)
             }, delayMs)
         }
 
@@ -542,6 +613,16 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val stopIntent = Intent(this, BatteryMonitorService::class.java).apply {
+            action = ACTION_STOP_VOICE
+        }
+        val stopPending = PendingIntent.getService(
+            this,
+            9911,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val notifBuilder = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_battery_bolt)
             .setContentTitle(title)
@@ -550,7 +631,8 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setContentIntent(fullScreenPending)
-            .setAutoCancel(true)
+            .setOngoing(true)
+            .addAction(android.R.drawable.ic_media_pause, "Stop Suara", stopPending)
 
         if (openPopup) {
             notifBuilder.setFullScreenIntent(fullScreenPending, true)
@@ -560,8 +642,10 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
             }
         }
 
+        val notifId = (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
+        activeAlertNotifId = notifId
         val manager = getSystemService(NotificationManager::class.java)
-        manager.notify((System.currentTimeMillis() % Int.MAX_VALUE).toInt(), notifBuilder.build())
+        manager.notify(notifId, notifBuilder.build())
     }
 
     private fun vibrateOnce() {
@@ -607,7 +691,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
             )
             val alertChannel = NotificationChannel(
                 ALERT_CHANNEL_ID,
-                "Notifikasi Charger & Telemetri v7",
+                "Notifikasi Charger & Telemetri v8",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 setSound(null, null)
@@ -621,7 +705,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(stabilizationRunnable)
-        restoreAlarmVolumeIfNeeded()
+        stopVoiceLoop()
         if (isReceiverRegistered) {
             unregisterReceiver(batteryReceiver)
             isReceiverRegistered = false
@@ -636,10 +720,15 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
 
     companion object {
         const val ACTION_TEST_VOICE = "com.diy.chargernotif.ACTION_TEST_VOICE"
+        const val ACTION_STOP_VOICE = "com.diy.chargernotif.ACTION_STOP_VOICE"
         const val EXTRA_TEST_SLOT = "extra_test_slot"
+
         private const val STABILIZATION_DELAY_MS = 6000L
+        private const val REPEAT_GAP_MS = 2500L
+        private const val MAX_REPEAT_COUNT = 15
+
         private const val SERVICE_NOTIF_ID = 101
         private const val SERVICE_CHANNEL_ID = "charger_notif_service"
-        private const val ALERT_CHANNEL_ID = "charger_notif_alert_v7"
+        private const val ALERT_CHANNEL_ID = "charger_notif_alert_v8"
     }
 }
