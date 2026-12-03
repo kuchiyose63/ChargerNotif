@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.6] (Code: 7) - 2026-12-03
+- Create settings.gradle.kts
+
 ## [1.0.5] (Code: 6) - 2026-12-03
 - Delete ​settings.gradle.kts
 
