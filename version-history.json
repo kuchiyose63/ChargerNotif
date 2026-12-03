@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 65,
+    "versionName": "1.0.64",
+    "date": "2026-12-03",
+    "notes": "Update AndroidManifest.xml"
+  },
+  {
     "versionCode": 64,
     "versionName": "1.0.63",
     "date": "2026-12-03",

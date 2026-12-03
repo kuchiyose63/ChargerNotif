@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.64] (Code: 65) - 2026-12-03
+- Update AndroidManifest.xml
+
 ## [1.0.63] (Code: 64) - 2026-12-03
 - Update themes.xml
 
