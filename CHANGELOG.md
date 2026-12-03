@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.59] (Code: 60) - 2026-12-03
+- Update BatteryMonitorService.kt
+
 ## [1.0.58] (Code: 59) - 2026-12-03
 - Update OnlineAiTtsPlayer.kt
 
