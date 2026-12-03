@@ -40,7 +40,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
     private var isReceiverRegistered = false
     private var savedAlarmVolume: Int? = null
 
-    // State pengulangan suara sampai tombol Stop ditekan
+    // State pengulangan suara sampai tombol Tutup ditekan
     private var isVoiceLoopActive = false
     private var repeatCount = 0
     private var activeLoopEvent: AlertEvent? = null
@@ -104,10 +104,9 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                         )
                         triggerAlert(
                             event = AlertEvent.UNPLUGGED,
-                            badge = "CHARGER TERPUTUS",
-                            title = "Charger Dilepas ($pct%)",
-                            message = spoken,
-                            telemetryLine = "Sisa Baterai: $pct%",
+                            popupShortTitle = "Charger Dicabut!",
+                            notifTitle = "Charger Dilepas ($pct%)",
+                            notifMessage = spoken,
                             spokenText = spoken,
                             telemetryOnlySpoken = "Sisa baterai $pct persen.",
                             openPopup = prefs.showPopupAlert
@@ -140,10 +139,9 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                         )
                         triggerAlert(
                             event = AlertEvent.LOW_BATTERY,
-                            badge = "BATERAI LEMAH",
-                            title = "Baterai Lemah ($batteryPct%)",
-                            message = "Batas lowbat $lowThreshold% tercapai. Segera hubungkan charger.",
-                            telemetryLine = "Sisa Baterai: $batteryPct% • Batas Lowbat: $lowThreshold%",
+                            popupShortTitle = "Lowbat $batteryPct%!!",
+                            notifTitle = "Baterai Lemah ($batteryPct%)",
+                            notifMessage = "Batas lowbat $lowThreshold% tercapai. Segera hubungkan charger.",
                             spokenText = spoken,
                             telemetryOnlySpoken = "Baterai tinggal $batteryPct persen.",
                             openPopup = prefs.showPopupAlert
@@ -162,10 +160,9 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                         )
                         triggerAlert(
                             event = AlertEvent.FULL_BATTERY,
-                            badge = "TARGET PENUH TERCAPAI",
-                            title = "Baterai Penuh ($batteryPct%)",
-                            message = "Target pengisian $fullThreshold% sudah tercapai. Silakan cabut charger.",
-                            telemetryLine = "Arus: ${telemetry.absCurrentMa} mA (${String.format(Locale.US, "%.1f", telemetry.powerWatt)} W)",
+                            popupShortTitle = "Penuh $batteryPct%!",
+                            notifTitle = "Baterai Penuh ($batteryPct%)",
+                            notifMessage = "Target pengisian $fullThreshold% sudah tercapai. Silakan cabut charger.",
                             spokenText = spoken,
                             telemetryOnlySpoken = "Baterai sudah mencapai $batteryPct persen.",
                             openPopup = prefs.showPopupAlert
@@ -200,10 +197,9 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
             )
             triggerAlert(
                 event = AlertEvent.FULL_BATTERY,
-                badge = "BATERAI SUDAH PENUH",
-                title = "Baterai Sudah $pct%",
-                message = "Baterai sudah berada di atas batas penuh ($fullThreshold%).",
-                telemetryLine = "Arus: $ma mA ($wattFormatted W) • ${telemetry.chargerTypeDetail}",
+                popupShortTitle = "Penuh $pct%!",
+                notifTitle = "Baterai Sudah $pct%",
+                notifMessage = "Baterai sudah berada di atas batas penuh ($fullThreshold%).",
                 spokenText = spoken,
                 telemetryOnlySpoken = "Baterai sudah $pct persen.",
                 openPopup = prefs.showPopupAlert
@@ -233,11 +229,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         )
 
         val eventType = if (telemetry.isSlowCharger) AlertEvent.SLOW_CHARGER else AlertEvent.PLUG_NORMAL
-        val badgeText = when {
-            telemetry.isSlowCharger -> "CAS LAMBAT TERDETEKSI"
-            isLowCondition -> "MENGISI DARI KONDISI LOWBAT"
-            else -> telemetry.speedLabel
-        }
+        val popupTitle = if (telemetry.isSlowCharger) "Cas Lemot!" else "Mengisi $pct%"
 
         val titleText = if (telemetry.isSlowCharger) {
             "Cas Lambat ($ma mA • $wattFormatted W) • $pct%"
@@ -250,14 +242,11 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
             append("Estimasi penuh ($fullThreshold%) dalam $duration (selesai jam $finishFormatted).")
         }
 
-        val telemetrySummary = "Arus: $ma mA ($wattFormatted W) • Selesai: $finishFormatted"
-
         triggerAlert(
             event = eventType,
-            badge = badgeText,
-            title = titleText,
-            message = messageText,
-            telemetryLine = telemetrySummary,
+            popupShortTitle = popupTitle,
+            notifTitle = titleText,
+            notifMessage = messageText,
             spokenText = spokenText,
             telemetryOnlySpoken = telemetryOnly,
             openPopup = prefs.showPopupAlert && (isLowCondition || telemetry.isSlowCharger)
@@ -305,14 +294,14 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
             ACTION_TEST_VOICE -> {
                 val telemetry = BatteryTelemetryHelper.readTelemetry(this, prefs)
                 val maSample = if (telemetry.absCurrentMa > 0) telemetry.absCurrentMa else 650
-                val testSlot = intent.getStringExtra(EXTRA_TEST_SLOT) ?: "slow"
+                val testSlot = intent.getStringExtra(EXTRA_TEST_SLOT) ?: "low"
 
-                val (eventEnum, rawTemplate) = when (testSlot) {
-                    "plug" -> Pair(AlertEvent.PLUG_NORMAL, prefs.customTextPlug)
-                    "unplug" -> Pair(AlertEvent.UNPLUGGED, prefs.customTextUnplug)
-                    "low" -> Pair(AlertEvent.LOW_BATTERY, prefs.customTextLow)
-                    "full" -> Pair(AlertEvent.FULL_BATTERY, prefs.customTextFull)
-                    else -> Pair(AlertEvent.SLOW_CHARGER, prefs.customTextSlow)
+                val (eventEnum, rawTemplate, shortPopupTitle) = when (testSlot) {
+                    "plug" -> Triple(AlertEvent.PLUG_NORMAL, prefs.customTextPlug, "Mengisi ${telemetry.percentage}%")
+                    "unplug" -> Triple(AlertEvent.UNPLUGGED, prefs.customTextUnplug, "Charger Dicabut!")
+                    "full" -> Triple(AlertEvent.FULL_BATTERY, prefs.customTextFull, "Penuh ${telemetry.percentage}%!")
+                    "slow" -> Triple(AlertEvent.SLOW_CHARGER, prefs.customTextSlow, "Cas Lemot!")
+                    else -> Triple(AlertEvent.LOW_BATTERY, prefs.customTextLow, "Lowbat ${telemetry.percentage}%!!")
                 }
 
                 val spoken = prefs.formatSpokenTemplate(
@@ -330,10 +319,9 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
 
                 triggerAlert(
                     event = eventEnum,
-                    badge = "TES AUDIO & TELEMETRI",
-                    title = "Tes Suara (${testSlot.uppercase()})",
-                    message = spoken,
-                    telemetryLine = "Baterai: ${telemetry.percentage}% • Selesai: ${telemetry.finishTimeFormatted}",
+                    popupShortTitle = shortPopupTitle,
+                    notifTitle = shortPopupTitle,
+                    notifMessage = spoken,
                     spokenText = spoken,
                     telemetryOnlySpoken = telemetryOnly,
                     openPopup = prefs.showPopupAlert,
@@ -578,10 +566,9 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
 
     private fun triggerAlert(
         event: AlertEvent,
-        badge: String,
-        title: String,
-        message: String,
-        telemetryLine: String?,
+        popupShortTitle: String,
+        notifTitle: String,
+        notifMessage: String,
         spokenText: String,
         telemetryOnlySpoken: String,
         openPopup: Boolean,
@@ -598,12 +585,18 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
             }, delayMs)
         }
 
+        val popupEventCode = when (event) {
+            AlertEvent.UNPLUGGED -> AlertPopupActivity.EVENT_UNPLUGGED
+            AlertEvent.SLOW_CHARGER -> AlertPopupActivity.EVENT_SLOW_CHARGER
+            AlertEvent.FULL_BATTERY -> AlertPopupActivity.EVENT_FULL_BATTERY
+            AlertEvent.PLUG_NORMAL -> AlertPopupActivity.EVENT_CHARGING
+            AlertEvent.LOW_BATTERY -> AlertPopupActivity.EVENT_LOW_BATTERY
+        }
+
         val popupIntent = Intent(this, AlertPopupActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            putExtra(AlertPopupActivity.EXTRA_BADGE, badge)
-            putExtra(AlertPopupActivity.EXTRA_TITLE, title)
-            putExtra(AlertPopupActivity.EXTRA_MESSAGE, message)
-            putExtra(AlertPopupActivity.EXTRA_TELEMETRY, telemetryLine)
+            putExtra(AlertPopupActivity.EXTRA_EVENT_TYPE, popupEventCode)
+            putExtra(AlertPopupActivity.EXTRA_TITLE, popupShortTitle)
         }
 
         val fullScreenPending = PendingIntent.getActivity(
@@ -625,14 +618,14 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
 
         val notifBuilder = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_battery_bolt)
-            .setContentTitle(title)
-            .setContentText(message)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setContentTitle(notifTitle)
+            .setContentText(notifMessage)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(notifMessage))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setContentIntent(fullScreenPending)
             .setOngoing(true)
-            .addAction(android.R.drawable.ic_media_pause, "Stop Suara", stopPending)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Tutup", stopPending)
 
         if (openPopup) {
             notifBuilder.setFullScreenIntent(fullScreenPending, true)
