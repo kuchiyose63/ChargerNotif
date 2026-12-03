@@ -56,12 +56,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnGrantUsagePerm: Button
     private lateinit var containerBatteryApps: LinearLayout
 
-    // Komponen MP3 & Rekam
+    // Komponen MP3, Rekam & Hapus
     private lateinit var btnPickMp3Plug: Button
+    private lateinit var btnPickMp3Unplug: Button
     private lateinit var btnPickMp3Slow: Button
     private lateinit var btnPickMp3Low: Button
     private lateinit var btnPickMp3Full: Button
+
     private lateinit var btnRecPlug: Button
+    private lateinit var btnRecUnplug: Button
     private lateinit var btnRecSlow: Button
     private lateinit var btnRecLow: Button
     private lateinit var btnRecFull: Button
@@ -70,7 +73,7 @@ class MainActivity : AppCompatActivity() {
     private var sessionMaxMa: Int = 0
     private var lastChargingState: Boolean? = null
 
-    private enum class AudioSlot { PLUG, SLOW, LOW, FULL }
+    private enum class AudioSlot { PLUG, UNPLUG, SLOW, LOW, FULL }
     private var pendingPickSlot: AudioSlot = AudioSlot.PLUG
     private var activeRecordingSlot: AudioSlot? = null
     private var pendingRecordSlotAfterPerm: AudioSlot? = null
@@ -89,6 +92,7 @@ class MainActivity : AppCompatActivity() {
             val uriStr = uri.toString()
             when (pendingPickSlot) {
                 AudioSlot.PLUG -> prefs.mp3UriPlug = uriStr
+                AudioSlot.UNPLUG -> prefs.mp3UriUnplug = uriStr
                 AudioSlot.SLOW -> prefs.mp3UriSlow = uriStr
                 AudioSlot.LOW -> prefs.mp3UriLow = uriStr
                 AudioSlot.FULL -> prefs.mp3UriFull = uriStr
@@ -189,16 +193,27 @@ class MainActivity : AppCompatActivity() {
         val btnInstallTtsData = findViewById<Button>(R.id.btnInstallTtsData)
 
         btnPickMp3Plug = findViewById(R.id.btnPickMp3Plug)
+        btnPickMp3Unplug = findViewById(R.id.btnPickMp3Unplug)
         btnPickMp3Slow = findViewById(R.id.btnPickMp3Slow)
         btnPickMp3Low = findViewById(R.id.btnPickMp3Low)
         btnPickMp3Full = findViewById(R.id.btnPickMp3Full)
+
         btnRecPlug = findViewById(R.id.btnRecPlug)
+        btnRecUnplug = findViewById(R.id.btnRecUnplug)
         btnRecSlow = findViewById(R.id.btnRecSlow)
         btnRecLow = findViewById(R.id.btnRecLow)
         btnRecFull = findViewById(R.id.btnRecFull)
+
+        val btnDelPlug = findViewById<Button>(R.id.btnDelPlug)
+        val btnDelUnplug = findViewById<Button>(R.id.btnDelUnplug)
+        val btnDelSlow = findViewById<Button>(R.id.btnDelSlow)
+        val btnDelLow = findViewById<Button>(R.id.btnDelLow)
+        val btnDelFull = findViewById<Button>(R.id.btnDelFull)
+
         val switchSpeakAfterMp3 = findViewById<MaterialSwitch>(R.id.switchSpeakAfterMp3)
 
         val etTextPlug = findViewById<EditText>(R.id.etTextPlug)
+        val etTextUnplug = findViewById<EditText>(R.id.etTextUnplug)
         val etTextSlow = findViewById<EditText>(R.id.etTextSlow)
         val etTextLow = findViewById<EditText>(R.id.etTextLow)
         val etTextFull = findViewById<EditText>(R.id.etTextFull)
@@ -208,11 +223,13 @@ class MainActivity : AppCompatActivity() {
         val etQuietEnd = findViewById<EditText>(R.id.etQuietEnd)
 
         val btnSave = findViewById<Button>(R.id.btnSave)
-        val btnTestSlow = findViewById<Button>(R.id.btnTestSlow)
         val btnTestPlug = findViewById<Button>(R.id.btnTestPlug)
+        val btnTestUnplug = findViewById<Button>(R.id.btnTestUnplug)
+        val btnTestSlow = findViewById<Button>(R.id.btnTestSlow)
         val btnTestFull = findViewById<Button>(R.id.btnTestFull)
         val btnOverlayPerm = findViewById<Button>(R.id.btnOverlayPerm)
         val btnBatteryOpt = findViewById<Button>(R.id.btnBatteryOpt)
+        val btnResetAll = findViewById<Button>(R.id.btnResetAll)
 
         val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
@@ -254,48 +271,57 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Daftar aplikasi diperbarui", Toast.LENGTH_SHORT).show()
         }
 
-        // Load Saved Settings
-        switchService.isChecked = prefs.isServiceEnabled
-        switchPlugUnplug.isChecked = prefs.notifyPlugUnplug
-        switchPopupAlert.isChecked = prefs.showPopupAlert
-        switchBeep.isChecked = prefs.useBeep
-
-        etLowThreshold.setText(prefs.lowBatteryThreshold.toString())
-        etFullThreshold.setText(prefs.fullBatteryThreshold.toString())
-        etCapacityMah.setText(prefs.batteryCapacityMah.toString())
-
-        etVoiceSpeed.setText(String.format(Locale.US, "%.2f", prefs.voiceSpeed))
-        etVoicePitch.setText(String.format(Locale.US, "%.2f", prefs.voicePitch))
-
-        when (prefs.voiceMode) {
-            PrefsManager.VOICE_MODE_ONLINE_AI -> rbModeOnlineAi.isChecked = true
-            PrefsManager.VOICE_MODE_LOCAL_TTS -> rbModeLocalTts.isChecked = true
-            PrefsManager.VOICE_MODE_CUSTOM_MP3 -> rbModeCustomMp3.isChecked = true
-            else -> rbModeOff.isChecked = true
-        }
-
-        if (prefs.onlineAiProvider == PrefsManager.AI_PROVIDER_ELEVENLABS) {
-            rbAiElevenLabs.isChecked = true
-        } else {
-            rbAiGoogleId.isChecked = true
-        }
-        etElevenApiKey.setText(prefs.elevenLabsApiKey)
-        etElevenVoiceId.setText(prefs.elevenLabsVoiceId)
-
-        switchSpeakAfterMp3.isChecked = prefs.speakTelemetryAfterMp3
-        updateMp3ButtonLabels()
-
-        etTextPlug.setText(prefs.customTextPlug)
-        etTextSlow.setText(prefs.customTextSlow)
-        etTextLow.setText(prefs.customTextLow)
-        etTextFull.setText(prefs.customTextFull)
-
         fun updateVoicePanelsVisibility() {
             layoutOnlineAiOptions.visibility = if (rbModeOnlineAi.isChecked) View.VISIBLE else View.GONE
             layoutLocalTtsOptions.visibility = if (rbModeLocalTts.isChecked) View.VISIBLE else View.GONE
             layoutCustomMp3Options.visibility = if (rbModeCustomMp3.isChecked) View.VISIBLE else View.GONE
         }
-        updateVoicePanelsVisibility()
+
+        fun populateFormFromPrefs() {
+            switchService.isChecked = prefs.isServiceEnabled
+            switchPlugUnplug.isChecked = prefs.notifyPlugUnplug
+            switchPopupAlert.isChecked = prefs.showPopupAlert
+            switchBeep.isChecked = prefs.useBeep
+
+            etLowThreshold.setText(prefs.lowBatteryThreshold.toString())
+            etFullThreshold.setText(prefs.fullBatteryThreshold.toString())
+            etCapacityMah.setText(prefs.batteryCapacityMah.toString())
+
+            etVoiceSpeed.setText(String.format(Locale.US, "%.2f", prefs.voiceSpeed))
+            etVoicePitch.setText(String.format(Locale.US, "%.2f", prefs.voicePitch))
+
+            when (prefs.voiceMode) {
+                PrefsManager.VOICE_MODE_ONLINE_AI -> rbModeOnlineAi.isChecked = true
+                PrefsManager.VOICE_MODE_LOCAL_TTS -> rbModeLocalTts.isChecked = true
+                PrefsManager.VOICE_MODE_CUSTOM_MP3 -> rbModeCustomMp3.isChecked = true
+                else -> rbModeOff.isChecked = true
+            }
+
+            if (prefs.onlineAiProvider == PrefsManager.AI_PROVIDER_ELEVENLABS) {
+                rbAiElevenLabs.isChecked = true
+            } else {
+                rbAiGoogleId.isChecked = true
+            }
+            etElevenApiKey.setText(prefs.elevenLabsApiKey)
+            etElevenVoiceId.setText(prefs.elevenLabsVoiceId)
+
+            switchSpeakAfterMp3.isChecked = prefs.speakTelemetryAfterMp3
+            updateMp3ButtonLabels()
+
+            etTextPlug.setText(prefs.customTextPlug)
+            etTextUnplug.setText(prefs.customTextUnplug)
+            etTextSlow.setText(prefs.customTextSlow)
+            etTextLow.setText(prefs.customTextLow)
+            etTextFull.setText(prefs.customTextFull)
+
+            tvQuietLabel.text = "Jam Tenang: ${formatHour(prefs.quietStartHour)} - ${formatHour(prefs.quietEndHour)}"
+            etQuietStart.setText(prefs.quietStartHour.toString())
+            etQuietEnd.setText(prefs.quietEndHour.toString())
+
+            updateVoicePanelsVisibility()
+        }
+
+        populateFormFromPrefs()
 
         rgVoiceMode.setOnCheckedChangeListener { _, _ ->
             updateVoicePanelsVisibility()
@@ -309,6 +335,10 @@ class MainActivity : AppCompatActivity() {
         // MP3 Pickers
         btnPickMp3Plug.setOnClickListener {
             pendingPickSlot = AudioSlot.PLUG
+            audioPickerLauncher.launch(arrayOf("audio/*"))
+        }
+        btnPickMp3Unplug.setOnClickListener {
+            pendingPickSlot = AudioSlot.UNPLUG
             audioPickerLauncher.launch(arrayOf("audio/*"))
         }
         btnPickMp3Slow.setOnClickListener {
@@ -326,9 +356,17 @@ class MainActivity : AppCompatActivity() {
 
         // Direct Mic Recorders (Auto-Clear)
         btnRecPlug.setOnClickListener { requestMicAndToggleRecord(AudioSlot.PLUG) }
+        btnRecUnplug.setOnClickListener { requestMicAndToggleRecord(AudioSlot.UNPLUG) }
         btnRecSlow.setOnClickListener { requestMicAndToggleRecord(AudioSlot.SLOW) }
         btnRecLow.setOnClickListener { requestMicAndToggleRecord(AudioSlot.LOW) }
         btnRecFull.setOnClickListener { requestMicAndToggleRecord(AudioSlot.FULL) }
+
+        // Delete Audio / Recording per Slot
+        btnDelPlug.setOnClickListener { clearAudioSlot(AudioSlot.PLUG) }
+        btnDelUnplug.setOnClickListener { clearAudioSlot(AudioSlot.UNPLUG) }
+        btnDelSlow.setOnClickListener { clearAudioSlot(AudioSlot.SLOW) }
+        btnDelLow.setOnClickListener { clearAudioSlot(AudioSlot.LOW) }
+        btnDelFull.setOnClickListener { clearAudioSlot(AudioSlot.FULL) }
 
         btnInstallTtsData.setOnClickListener {
             try {
@@ -341,10 +379,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-
-        tvQuietLabel.text = "Jam Tenang: ${formatHour(prefs.quietStartHour)} - ${formatHour(prefs.quietEndHour)}"
-        etQuietStart.setText(prefs.quietStartHour.toString())
-        etQuietEnd.setText(prefs.quietEndHour.toString())
 
         fun applyFormToPrefs() {
             val lowVal = etLowThreshold.text.toString().toIntOrNull()?.coerceIn(1, 99) ?: prefs.lowBatteryThreshold
@@ -386,6 +420,7 @@ class MainActivity : AppCompatActivity() {
             prefs.speakTelemetryAfterMp3 = switchSpeakAfterMp3.isChecked
 
             prefs.customTextPlug = etTextPlug.text.toString()
+            prefs.customTextUnplug = etTextUnplug.text.toString()
             prefs.customTextSlow = etTextSlow.text.toString()
             prefs.customTextLow = etTextLow.text.toString()
             prefs.customTextFull = etTextFull.text.toString()
@@ -406,13 +441,17 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Pengaturan disimpan & diterapkan", Toast.LENGTH_SHORT).show()
         }
 
-        btnTestSlow.setOnClickListener {
-            applyFormToPrefs()
-            triggerTestSlot("slow")
-        }
         btnTestPlug.setOnClickListener {
             applyFormToPrefs()
             triggerTestSlot("plug")
+        }
+        btnTestUnplug.setOnClickListener {
+            applyFormToPrefs()
+            triggerTestSlot("unplug")
+        }
+        btnTestSlow.setOnClickListener {
+            applyFormToPrefs()
+            triggerTestSlot("slow")
         }
         btnTestFull.setOnClickListener {
             applyFormToPrefs()
@@ -438,9 +477,57 @@ class MainActivity : AppCompatActivity() {
             startActivity(intent)
         }
 
+        btnResetAll.setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("Reset Pengaturan?")
+                .setMessage("Semua teks voice, batas persentase, file rekaman suara, dan cache audio akan dikembalikan ke pengaturan awal.")
+                .setPositiveButton("Ya, Reset") { _, _ ->
+                    prefs.resetAllToDefault()
+                    populateFormFromPrefs()
+                    ContextCompat.startForegroundService(
+                        this,
+                        Intent(this, BatteryMonitorService::class.java)
+                    )
+                    Toast.makeText(this, "Pengaturan & rekaman telah direset ke default", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("Batal", null)
+                .show()
+        }
+
         if (prefs.isServiceEnabled) {
             ContextCompat.startForegroundService(this, Intent(this, BatteryMonitorService::class.java))
         }
+    }
+
+    private fun clearAudioSlot(slot: AudioSlot) {
+        val currentUri = when (slot) {
+            AudioSlot.PLUG -> prefs.mp3UriPlug
+            AudioSlot.UNPLUG -> prefs.mp3UriUnplug
+            AudioSlot.SLOW -> prefs.mp3UriSlow
+            AudioSlot.LOW -> prefs.mp3UriLow
+            AudioSlot.FULL -> prefs.mp3UriFull
+        }
+
+        if (currentUri.isNotBlank()) {
+            try {
+                val parsed = Uri.parse(currentUri)
+                if (parsed.scheme == "file" && parsed.path != null) {
+                    File(parsed.path!!).delete()
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        when (slot) {
+            AudioSlot.PLUG -> prefs.mp3UriPlug = ""
+            AudioSlot.UNPLUG -> prefs.mp3UriUnplug = ""
+            AudioSlot.SLOW -> prefs.mp3UriSlow = ""
+            AudioSlot.LOW -> prefs.mp3UriLow = ""
+            AudioSlot.FULL -> prefs.mp3UriFull = ""
+        }
+
+        updateMp3ButtonLabels()
+        Toast.makeText(this, "Audio/rekaman pada slot dihapus", Toast.LENGTH_SHORT).show()
     }
 
     private fun triggerTestSlot(slot: String) {
@@ -473,6 +560,7 @@ class MainActivity : AppCompatActivity() {
                 val uriStr = savedUri.toString()
                 when (finishedSlot) {
                     AudioSlot.PLUG -> prefs.mp3UriPlug = uriStr
+                    AudioSlot.UNPLUG -> prefs.mp3UriUnplug = uriStr
                     AudioSlot.SLOW -> prefs.mp3UriSlow = uriStr
                     AudioSlot.LOW -> prefs.mp3UriLow = uriStr
                     AudioSlot.FULL -> prefs.mp3UriFull = uriStr
@@ -493,6 +581,7 @@ class MainActivity : AppCompatActivity() {
             resetRecordButtonTexts()
             val targetBtn = when (slot) {
                 AudioSlot.PLUG -> btnRecPlug
+                AudioSlot.UNPLUG -> btnRecUnplug
                 AudioSlot.SLOW -> btnRecSlow
                 AudioSlot.LOW -> btnRecLow
                 AudioSlot.FULL -> btnRecFull
@@ -504,6 +593,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun resetRecordButtonTexts() {
         btnRecPlug.text = "Rekam"
+        btnRecUnplug.text = "Rekam"
         btnRecSlow.text = "Rekam"
         btnRecLow.text = "Rekam"
         btnRecFull.text = "Rekam"
@@ -692,9 +782,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateMp3ButtonLabels() {
         btnPickMp3Plug.text = "1. Colok: ${resolveFileName(prefs.mp3UriPlug)}"
-        btnPickMp3Slow.text = "2. Lambat: ${resolveFileName(prefs.mp3UriSlow)}"
-        btnPickMp3Low.text = "3. Lowbat: ${resolveFileName(prefs.mp3UriLow)}"
-        btnPickMp3Full.text = "4. Full: ${resolveFileName(prefs.mp3UriFull)}"
+        btnPickMp3Unplug.text = "2. Cabut: ${resolveFileName(prefs.mp3UriUnplug)}"
+        btnPickMp3Slow.text = "3. Lambat: ${resolveFileName(prefs.mp3UriSlow)}"
+        btnPickMp3Low.text = "4. Lowbat: ${resolveFileName(prefs.mp3UriLow)}"
+        btnPickMp3Full.text = "5. Full: ${resolveFileName(prefs.mp3UriFull)}"
     }
 
     private fun resolveFileName(uriString: String): String {
