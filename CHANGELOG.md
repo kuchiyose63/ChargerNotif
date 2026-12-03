@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.40] (Code: 41) - 2026-12-03
+- Update AndroidManifest.xml
+
 ## [1.0.39] (Code: 40) - 2026-12-03
 - Update BatteryMonitorService.kt
 
