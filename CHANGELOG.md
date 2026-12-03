@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.69] (Code: 70) - 2026-12-03
+- Update AndroidManifest.xml
+
 ## [1.0.68] (Code: 69) - 2026-12-03
 - Update BatteryMonitorService.kt
 
