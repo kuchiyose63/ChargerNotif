@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.15] (Code: 16) - 2026-12-03
+- Update AndroidManifest.xml
+
 ## [1.0.14] (Code: 15) - 2026-12-03
 - Create colors.xml
 
