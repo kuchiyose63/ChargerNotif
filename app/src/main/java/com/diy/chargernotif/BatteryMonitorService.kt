@@ -22,6 +22,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import java.util.Locale
 
@@ -37,6 +38,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
     private var lowBatAlerted = false
     private var fullBatAlerted = false
     private var isReceiverRegistered = false
+    private var savedAlarmVolume: Int? = null
 
     private val stabilizationRunnable = Runnable {
         handleChargerStabilized()
@@ -62,9 +64,16 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                 Intent.ACTION_POWER_DISCONNECTED -> {
                     mainHandler.removeCallbacks(stabilizationRunnable)
                     fullBatAlerted = false
+
+                    val telemetry = BatteryTelemetryHelper.readTelemetry(this@BatteryMonitorService, prefs)
+                    val pct = telemetry.percentage
+
+                    // Jangan bunyikan notif dicabut jika baterai sudah mencapai target penuh
+                    if (pct >= prefs.fullBatteryThreshold) {
+                        return
+                    }
+
                     if (prefs.notifyPlugUnplug) {
-                        val telemetry = BatteryTelemetryHelper.readTelemetry(this@BatteryMonitorService, prefs)
-                        val pct = telemetry.percentage
                         val spoken = prefs.formatSpokenTemplate(
                             template = prefs.customTextUnplug,
                             pct = pct,
@@ -311,25 +320,23 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
-            val idLocale = Locale("id", "ID")
-            val langResult = localTts?.setLanguage(idLocale)
-            if (langResult != TextToSpeech.LANG_MISSING_DATA &&
-                langResult != TextToSpeech.LANG_NOT_SUPPORTED
-            ) {
-                val bestIdVoice = localTts?.voices
-                    ?.filter { it.locale.language.equals("id", ignoreCase = true) && !it.isNetworkConnectionRequired }
-                    ?.maxByOrNull { it.quality }
-                if (bestIdVoice != null) {
-                    localTts?.voice = bestIdVoice
-                }
-            }
-
+            applyLocalTtsLocale()
             localTts?.setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ALARM)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
+            localTts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {}
+                override fun onDone(utteranceId: String?) {
+                    restoreAlarmVolumeIfNeeded()
+                }
+                @Deprecated("Deprecated in Java")
+                override fun onError(utteranceId: String?) {
+                    restoreAlarmVolumeIfNeeded()
+                }
+            })
             localTtsReady = true
             pendingLocalText?.let { text ->
                 pendingLocalText = null
@@ -338,7 +345,31 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun applyLocalTtsLocale() {
+        val code = prefs.ttsLanguageCode.ifBlank { "id" }
+        val locale = when (code) {
+            "ja" -> Locale.JAPAN
+            "en" -> Locale.US
+            "ko" -> Locale.KOREA
+            "jv" -> Locale("jv", "ID")
+            "su" -> Locale("su", "ID")
+            else -> Locale("id", "ID")
+        }
+        val langResult = localTts?.setLanguage(locale)
+        if (langResult != TextToSpeech.LANG_MISSING_DATA &&
+            langResult != TextToSpeech.LANG_NOT_SUPPORTED
+        ) {
+            val bestVoice = localTts?.voices
+                ?.filter { it.locale.language.equals(locale.language, ignoreCase = true) && !it.isNetworkConnectionRequired }
+                ?.maxByOrNull { it.quality }
+            if (bestVoice != null) {
+                localTts?.voice = bestVoice
+            }
+        }
+    }
+
     private fun speakWithLocalTts(text: String) {
+        applyLocalTtsLocale()
         localTts?.setPitch(prefs.voicePitch)
         localTts?.setSpeechRate(prefs.voiceSpeed)
 
@@ -349,14 +380,61 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         localTts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, "local_${System.currentTimeMillis()}")
     }
 
+    private fun isDeviceSilentOrDnd(): Boolean {
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val isSilentOrVibrate = audioManager.ringerMode != AudioManager.RINGER_MODE_NORMAL
+
+        val notifManager = getSystemService(NotificationManager::class.java)
+        val isDndActive = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            notifManager.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+        } else {
+            false
+        }
+        return isSilentOrVibrate || isDndActive
+    }
+
+    private fun boostAlarmVolumeTemporarily() {
+        if (!prefs.overrideSilentDnd) return
+        try {
+            val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val current = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
+            val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
+            val target = (max * 0.85f).toInt().coerceAtLeast(1)
+            if (current < target) {
+                if (savedAlarmVolume == null) {
+                    savedAlarmVolume = current
+                }
+                audioManager.setStreamVolume(AudioManager.STREAM_ALARM, target, 0)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun restoreAlarmVolumeIfNeeded() {
+        val prev = savedAlarmVolume ?: return
+        savedAlarmVolume = null
+        try {
+            val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            audioManager.setStreamVolume(AudioManager.STREAM_ALARM, prev, 0)
+        } catch (_: Exception) {
+        }
+    }
+
     private fun dispatchVoiceOutput(
         event: AlertEvent,
         fullSpokenText: String,
         telemetryOnlySpoken: String
     ) {
-        when (prefs.voiceMode) {
-            PrefsManager.VOICE_MODE_OFF -> Unit
+        if (prefs.voiceMode == PrefsManager.VOICE_MODE_OFF) return
 
+        // Jika overrideSilentDnd = OFF dan HP sedang Silent atau DND, bungkam suara bicara
+        if (!prefs.overrideSilentDnd && isDeviceSilentOrDnd()) {
+            return
+        }
+
+        boostAlarmVolumeTemporarily()
+
+        when (prefs.voiceMode) {
             PrefsManager.VOICE_MODE_CUSTOM_MP3 -> {
                 val selectedUri = when (event) {
                     AlertEvent.SLOW_CHARGER -> prefs.mp3UriSlow.ifBlank { prefs.mp3UriPlug }
@@ -373,6 +451,8 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                     onComplete = {
                         if (prefs.speakTelemetryAfterMp3 && telemetryOnlySpoken.isNotBlank()) {
                             speakOnlineWithLocalFallback(telemetryOnlySpoken)
+                        } else {
+                            restoreAlarmVolumeIfNeeded()
                         }
                     },
                     onError = {
@@ -400,12 +480,14 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         onlineAudioPlayer.speakOnlineAi(
             text = text,
             prefs = prefs,
-            onComplete = { /* Selesai */ },
-            onFallbackLocal = {
+            onComplete = {
+                restoreAlarmVolumeIfNeeded()
+            },
+            onFallbackLocal = { translatedOrOriginalText ->
                 if (localTtsReady) {
-                    speakWithLocalTts(text)
+                    speakWithLocalTts(translatedOrOriginalText)
                 } else {
-                    pendingLocalText = text
+                    pendingLocalText = translatedOrOriginalText
                     initLocalTts()
                 }
             }
@@ -414,6 +496,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
 
     private fun playOptionalBeep() {
         if (!prefs.useBeep) return
+        if (!prefs.overrideSilentDnd && isDeviceSilentOrDnd()) return
         try {
             val toneGen = ToneGenerator(AudioManager.STREAM_ALARM, 95)
             toneGen.startTone(ToneGenerator.TONE_PROP_BEEP2, 250)
@@ -524,7 +607,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
             )
             val alertChannel = NotificationChannel(
                 ALERT_CHANNEL_ID,
-                "Notifikasi Charger & Telemetri v6",
+                "Notifikasi Charger & Telemetri v7",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 setSound(null, null)
@@ -538,6 +621,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(stabilizationRunnable)
+        restoreAlarmVolumeIfNeeded()
         if (isReceiverRegistered) {
             unregisterReceiver(batteryReceiver)
             isReceiverRegistered = false
@@ -556,6 +640,6 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         private const val STABILIZATION_DELAY_MS = 6000L
         private const val SERVICE_NOTIF_ID = 101
         private const val SERVICE_CHANNEL_ID = "charger_notif_service"
-        private const val ALERT_CHANNEL_ID = "charger_notif_alert_v6"
+        private const val ALERT_CHANNEL_ID = "charger_notif_alert_v7"
     }
 }
