@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.52] (Code: 53) - 2026-12-03
+- Update PrefsManager.kt
+
 ## [1.0.51] (Code: 52) - 2026-12-03
 - Update MainActivity.kt
 
