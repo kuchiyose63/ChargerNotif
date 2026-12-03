@@ -85,7 +85,7 @@
             android:orientation="vertical"
             android:paddingBottom="28dp">
 
-            <!-- Kartu Gauge Lingkaran + Min/Max mA -->
+            <!-- Kartu Gauge Lingkaran + Maskot Status Real-Time + Min/Max mA -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -101,10 +101,45 @@
                     android:orientation="vertical"
                     android:padding="16dp">
 
-                    <com.diy.chargernotif.ChargingGaugeView
-                        android:id="@+id/chargingGaugeView"
-                        android:layout_width="210dp"
-                        android:layout_height="210dp" />
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <com.diy.chargernotif.ChargingGaugeView
+                            android:id="@+id/chargingGaugeView"
+                            android:layout_width="180dp"
+                            android:layout_height="180dp" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:layout_weight="1"
+                            android:gravity="center_horizontal"
+                            android:orientation="vertical">
+
+                            <com.diy.chargernotif.AndroidMascotView
+                                android:id="@+id/liveMascotView"
+                                android:layout_width="112dp"
+                                android:layout_height="112dp" />
+
+                            <TextView
+                                android:id="@+id/tvLiveMascotStatus"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:background="#1E293B"
+                                android:gravity="center"
+                                android:paddingHorizontal="10dp"
+                                android:paddingVertical="4dp"
+                                android:text="Mode Baterai"
+                                android:textColor="#38BDF8"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+                        </LinearLayout>
+                    </LinearLayout>
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -1166,7 +1201,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="3. Kalimat Saat Terdeteksi Cas Lambat (Setelah 6 Detik)"
+                    android:text="3. Kalimat Saat Terdeteksi Cas Lambat"
                     android:textColor="#CBD5E1"
                     android:textSize="12sp" />
 
