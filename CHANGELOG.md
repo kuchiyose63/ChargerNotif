@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.36] (Code: 37) - 2026-12-03
+- Create ChargingGaugeView.kt
+
 ## [1.0.35] (Code: 36) - 2026-12-03
 - Update BatteryTelemetryHelper.kt
 
