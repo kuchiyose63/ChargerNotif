@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -71,23 +72,25 @@ class OnlineAiTtsPlayer(private val context: Context) {
     }
 
     /**
-     * Render 1x dan simpan di permanent cache internal (filesDir/tts_cache).
-     * Pemutaran berikutnya dengan teks & voice yang sama berjalan 100% offline dan instan.
+     * Render 1x (termasuk auto-translate jika aktif) dan simpan di permanent cache internal.
+     * Pemutaran berikutnya dengan teks & bahasa yang sama berjalan 100% offline dan instan.
      */
     fun speakOnlineAi(
         text: String,
         prefs: PrefsManager,
         onComplete: () -> Unit,
-        onFallbackLocal: () -> Unit
+        onFallbackLocal: (String) -> Unit
     ) {
         val speed = prefs.voiceSpeed
         val pitch = prefs.voicePitch
         val provider = prefs.onlineAiProvider
         val voiceId = prefs.elevenLabsVoiceId.ifBlank { "21m00Tcm4TlvDq8ikWAM" }
         val apiKey = prefs.elevenLabsApiKey
+        val targetLang = prefs.ttsLanguageCode.ifBlank { "id" }
+        val shouldTranslate = prefs.autoTranslateTts && !targetLang.equals("id", ignoreCase = true)
 
         val cacheDir = File(context.filesDir, "tts_cache").apply { mkdirs() }
-        val cacheKey = sha256("${provider}_${voiceId}_$text")
+        val cacheKey = sha256("${provider}_${voiceId}_${targetLang}_${shouldTranslate}_$text")
         val cachedFile = File(cacheDir, "$cacheKey.mp3")
 
         // Jika sudah pernah dirender sebelumnya, langsung putar tanpa internet!
@@ -100,7 +103,7 @@ class OnlineAiTtsPlayer(private val context: Context) {
                     onComplete = onComplete,
                     onError = {
                         cachedFile.delete()
-                        onFallbackLocal()
+                        onFallbackLocal(text)
                     }
                 )
             }
@@ -108,17 +111,27 @@ class OnlineAiTtsPlayer(private val context: Context) {
         }
 
         executor.execute {
+            val finalText = if (shouldTranslate) {
+                translateText(text, targetLang) ?: text
+            } else {
+                text
+            }
+
             val tempFile = File(cacheDir, "tmp_$cacheKey.mp3")
             val success = try {
                 if (provider == PrefsManager.AI_PROVIDER_ELEVENLABS && apiKey.isNotBlank()) {
                     downloadElevenLabsAudio(
-                        text = text,
+                        text = finalText,
                         apiKey = apiKey,
                         voiceId = voiceId,
                         outFile = tempFile
                     )
                 } else {
-                    downloadGoogleIndonesiaAudio(text = text, outFile = tempFile)
+                    downloadGoogleTtsAudio(
+                        text = finalText,
+                        langCode = targetLang,
+                        outFile = tempFile
+                    )
                 }
             } catch (_: Exception) {
                 false
@@ -126,11 +139,10 @@ class OnlineAiTtsPlayer(private val context: Context) {
 
             if (!success || !tempFile.exists() || tempFile.length() < 256L) {
                 tempFile.delete()
-                mainHandler.post { onFallbackLocal() }
+                mainHandler.post { onFallbackLocal(finalText) }
                 return@execute
             }
 
-            // Simpan permanen agar pemutaran berikutnya tidak perlu unduh ulang
             tempFile.renameTo(cachedFile)
 
             mainHandler.post {
@@ -141,10 +153,48 @@ class OnlineAiTtsPlayer(private val context: Context) {
                     onComplete = onComplete,
                     onError = {
                         cachedFile.delete()
-                        onFallbackLocal()
+                        onFallbackLocal(finalText)
                     }
                 )
             }
+        }
+    }
+
+    /**
+     * Menerjemahkan kalimat secara otomatis ke bahasa target (ja, en, ko, jv, su)
+     * menggunakan endpoint Google Translate sebelum dirender menjadi suara.
+     */
+    fun translateText(sourceText: String, targetLang: String): String? {
+        if (targetLang.equals("id", ignoreCase = true) || sourceText.isBlank()) return sourceText
+        val encoded = URLEncoder.encode(sourceText, "UTF-8")
+        val endpoint =
+            "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=$targetLang&dt=t&q=$encoded"
+
+        val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 4500
+            readTimeout = 6000
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Android)")
+        }
+
+        return try {
+            if (conn.responseCode == HttpURLConnection.HTTP_OK) {
+                val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val rootArray = JSONArray(body)
+                val sentencesArray = rootArray.optJSONArray(0) ?: return null
+                val sb = StringBuilder()
+                for (i in 0 until sentencesArray.length()) {
+                    val part = sentencesArray.optJSONArray(i)?.optString(0) ?: ""
+                    sb.append(part)
+                }
+                sb.toString().trim().takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn.disconnect()
         }
     }
 
@@ -156,10 +206,11 @@ class OnlineAiTtsPlayer(private val context: Context) {
         }
     }
 
-    private fun downloadGoogleIndonesiaAudio(text: String, outFile: File): Boolean {
-        val trimmed = text.take(200)
+    private fun downloadGoogleTtsAudio(text: String, langCode: String, outFile: File): Boolean {
+        val trimmed = text.take(220)
         val encoded = URLEncoder.encode(trimmed, "UTF-8")
-        val endpoint = "https://translate.google.com/translate_tts?ie=UTF-8&tl=id&client=tw-ob&q=$encoded"
+        val endpoint =
+            "https://translate.google.com/translate_tts?ie=UTF-8&tl=$langCode&client=tw-ob&q=$encoded"
 
         val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
