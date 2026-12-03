@@ -34,27 +34,20 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean("use_beep", false)
         set(value) = prefs.edit().putBoolean("use_beep", value).apply()
 
-    /**
-     * Mode suara utama:
-     * - VOICE_MODE_LOCAL_TTS : TTS Offline Perangkat (Bahasa Indonesia)
-     * - VOICE_MODE_ONLINE_AI : Online Neural / AI TTS
-     * - VOICE_MODE_CUSTOM_MP3: File MP3/Audio Kustom dari Penyimpanan
-     * - VOICE_MODE_OFF       : Tanpa Suara Bicara (Hanya Notif & Getar)
-     */
     var voiceMode: String
         get() = prefs.getString("voice_mode", VOICE_MODE_ONLINE_AI) ?: VOICE_MODE_ONLINE_AI
         set(value) = prefs.edit().putString("voice_mode", value).apply()
 
-    /** Gaya bacaan & nada TTS lokal ("normal" atau "anime") */
-    var localTtsStyle: String
-        get() = prefs.getString("local_tts_style", STYLE_ANIME) ?: STYLE_ANIME
-        set(value) = prefs.edit().putString("local_tts_style", value).apply()
+    /** Kecepatan bicara universal (0.7f - 2.0f), berlaku untuk Online AI, Lokal TTS, & MP3/Rekaman */
+    var voiceSpeed: Float
+        get() = prefs.getFloat("voice_speed", 1.15f).coerceIn(0.7f, 2.0f)
+        set(value) = prefs.edit().putFloat("voice_speed", value.coerceIn(0.7f, 2.0f)).apply()
 
-    /**
-     * Provider Online AI TTS:
-     * - AI_PROVIDER_GOOGLE_ID   : Neural Web Indonesia (Gratis, tanpa API Key)
-     * - AI_PROVIDER_ELEVENLABS  : ElevenLabs AI Voice (Pakai API Key & Voice ID)
-     */
+    /** Nada/pitch suara (0.7f - 1.6f) */
+    var voicePitch: Float
+        get() = prefs.getFloat("voice_pitch", 1.10f).coerceIn(0.7f, 1.6f)
+        set(value) = prefs.edit().putFloat("voice_pitch", value.coerceIn(0.7f, 1.6f)).apply()
+
     var onlineAiProvider: String
         get() = prefs.getString("online_ai_provider", AI_PROVIDER_GOOGLE_ID) ?: AI_PROVIDER_GOOGLE_ID
         set(value) = prefs.edit().putString("online_ai_provider", value).apply()
@@ -63,12 +56,11 @@ class PrefsManager(context: Context) {
         get() = prefs.getString("elevenlabs_api_key", "") ?: ""
         set(value) = prefs.edit().putString("elevenlabs_api_key", value.trim()).apply()
 
-    /** Default voice ID ekspresif ElevenLabs (Rachel/Bella atau custom ID) */
     var elevenLabsVoiceId: String
         get() = prefs.getString("elevenlabs_voice_id", "21m00Tcm4TlvDq8ikWAM") ?: "21m00Tcm4TlvDq8ikWAM"
         set(value) = prefs.edit().putString("elevenlabs_voice_id", value.trim()).apply()
 
-    /** URI file MP3 kustom untuk tiap kondisi */
+    /** URI file MP3 atau hasil rekaman untuk tiap kejadian */
     var mp3UriPlug: String
         get() = prefs.getString("mp3_uri_plug", "") ?: ""
         set(value) = prefs.edit().putString("mp3_uri_plug", value).apply()
@@ -85,10 +77,26 @@ class PrefsManager(context: Context) {
         get() = prefs.getString("mp3_uri_full", "") ?: ""
         set(value) = prefs.edit().putString("mp3_uri_full", value).apply()
 
-    /** Jika true, setelah MP3 berbunyi akan disambung suara pembacaan mA & estimasi jam selesai */
     var speakTelemetryAfterMp3: Boolean
         get() = prefs.getBoolean("speak_telemetry_after_mp3", true)
         set(value) = prefs.edit().putBoolean("speak_telemetry_after_mp3", value).apply()
+
+    /** Kata-kata voice yang bisa diedit user (mendukung variabel {pct}, {ma}, {durasi}, {jam}) */
+    var customTextPlug: String
+        get() = prefs.getString("custom_text_plug", DEFAULT_TEXT_PLUG) ?: DEFAULT_TEXT_PLUG
+        set(value) = prefs.edit().putString("custom_text_plug", value.ifBlank { DEFAULT_TEXT_PLUG }).apply()
+
+    var customTextSlow: String
+        get() = prefs.getString("custom_text_slow", DEFAULT_TEXT_SLOW) ?: DEFAULT_TEXT_SLOW
+        set(value) = prefs.edit().putString("custom_text_slow", value.ifBlank { DEFAULT_TEXT_SLOW }).apply()
+
+    var customTextLow: String
+        get() = prefs.getString("custom_text_low", DEFAULT_TEXT_LOW) ?: DEFAULT_TEXT_LOW
+        set(value) = prefs.edit().putString("custom_text_low", value.ifBlank { DEFAULT_TEXT_LOW }).apply()
+
+    var customTextFull: String
+        get() = prefs.getString("custom_text_full", DEFAULT_TEXT_FULL) ?: DEFAULT_TEXT_FULL
+        set(value) = prefs.edit().putString("custom_text_full", value.ifBlank { DEFAULT_TEXT_FULL }).apply()
 
     var quietStartHour: Int
         get() = prefs.getInt("quiet_start_hour", 22)
@@ -107,16 +115,36 @@ class PrefsManager(context: Context) {
         }
     }
 
+    fun formatSpokenTemplate(
+        template: String,
+        pct: Int,
+        ma: Int,
+        duration: String,
+        finishClockSpoken: String
+    ): String {
+        return template
+            .replace("{pct}", pct.toString())
+            .replace("{ma}", ma.toString())
+            .replace("{durasi}", duration)
+            .replace("{jam}", finishClockSpoken)
+    }
+
     companion object {
         const val VOICE_MODE_LOCAL_TTS = "local_tts"
         const val VOICE_MODE_ONLINE_AI = "online_ai"
         const val VOICE_MODE_CUSTOM_MP3 = "custom_mp3"
         const val VOICE_MODE_OFF = "off"
 
-        const val STYLE_NORMAL = "normal"
-        const val STYLE_ANIME = "anime"
-
         const val AI_PROVIDER_GOOGLE_ID = "google_id"
         const val AI_PROVIDER_ELEVENLABS = "elevenlabs"
+
+        const val DEFAULT_TEXT_PLUG =
+            "Charger terhubung! Baterai {pct} persen, arus masuk {ma} miliampere. Estimasi penuh dalam {durasi}, selesai {jam}."
+        const val DEFAULT_TEXT_SLOW =
+            "Heh! Baterai {pct} persen tapi arus cuma {ma} miliampere! Selesai {jam}. Chargerrr lemottt, ganti aja dehh!"
+        const val DEFAULT_TEXT_LOW =
+            "Woi! Baterai tinggal {pct} persen! Buruan colok charger sekarang juga!"
+        const val DEFAULT_TEXT_FULL =
+            "Heh! Baterainya udah {pct} persen tuh! Cabut chargernya sekarang, jangan dibiarin kelamaan!"
     }
 }
