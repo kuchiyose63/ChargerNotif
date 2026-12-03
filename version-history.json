@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 66,
+    "versionName": "1.0.65",
+    "date": "2026-12-03",
+    "notes": "Create AndroidMascotView.kt"
+  },
+  {
     "versionCode": 65,
     "versionName": "1.0.64",
     "date": "2026-12-03",

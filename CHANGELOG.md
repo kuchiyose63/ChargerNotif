@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.65] (Code: 66) - 2026-12-03
+- Create AndroidMascotView.kt
+
 ## [1.0.64] (Code: 65) - 2026-12-03
 - Update AndroidManifest.xml
 
