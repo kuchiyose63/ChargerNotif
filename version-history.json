@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 86,
+    "versionName": "1.0.85",
+    "date": "2026-12-03",
+    "notes": "Update AlertPopupActivity.kt"
+  },
+  {
     "versionCode": 85,
     "versionName": "1.0.84",
     "date": "2026-12-03",

@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.85] (Code: 86) - 2026-12-03
+- Update AlertPopupActivity.kt
+
 ## [1.0.84] (Code: 85) - 2026-12-03
 - Update MainActivity.kt
 
