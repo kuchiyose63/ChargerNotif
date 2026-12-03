@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.12] (Code: 13) - 2026-12-03
+- Create mipmap-anydpi-v26/ic_launcher.xml
+
 ## [1.0.11] (Code: 12) - 2026-12-03
 - Create drawable/ic_battery_bolt.xml
 

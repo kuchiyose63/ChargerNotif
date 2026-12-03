@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 13,
+    "versionName": "1.0.12",
+    "date": "2026-12-03",
+    "notes": "Create mipmap-anydpi-v26/ic_launcher.xml"
+  },
+  {
     "versionCode": 12,
     "versionName": "1.0.11",
     "date": "2026-12-03",
