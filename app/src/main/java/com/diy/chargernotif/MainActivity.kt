@@ -1,6 +1,7 @@
 package com.diy.chargernotif
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -163,6 +164,7 @@ class MainActivity : AppCompatActivity() {
         // Settings Views
         val switchService = findViewById<MaterialSwitch>(R.id.switchService)
         val switchPlugUnplug = findViewById<MaterialSwitch>(R.id.switchPlugUnplug)
+        val switchOverrideSilentDnd = findViewById<MaterialSwitch>(R.id.switchOverrideSilentDnd)
         val switchPopupAlert = findViewById<MaterialSwitch>(R.id.switchPopupAlert)
         val switchBeep = findViewById<MaterialSwitch>(R.id.switchBeep)
 
@@ -175,6 +177,15 @@ class MainActivity : AppCompatActivity() {
         val rbModeLocalTts = findViewById<RadioButton>(R.id.rbModeLocalTts)
         val rbModeCustomMp3 = findViewById<RadioButton>(R.id.rbModeCustomMp3)
         val rbModeOff = findViewById<RadioButton>(R.id.rbModeOff)
+
+        val rgTtsLanguage = findViewById<RadioGroup>(R.id.rgTtsLanguage)
+        val rbLangId = findViewById<RadioButton>(R.id.rbLangId)
+        val rbLangJa = findViewById<RadioButton>(R.id.rbLangJa)
+        val rbLangEn = findViewById<RadioButton>(R.id.rbLangEn)
+        val rbLangKo = findViewById<RadioButton>(R.id.rbLangKo)
+        val rbLangJv = findViewById<RadioButton>(R.id.rbLangJv)
+        val rbLangSu = findViewById<RadioButton>(R.id.rbLangSu)
+        val switchAutoTranslate = findViewById<MaterialSwitch>(R.id.switchAutoTranslate)
 
         val etVoiceSpeed = findViewById<EditText>(R.id.etVoiceSpeed)
         val etVoicePitch = findViewById<EditText>(R.id.etVoicePitch)
@@ -271,6 +282,23 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Daftar aplikasi diperbarui", Toast.LENGTH_SHORT).show()
         }
 
+        switchOverrideSilentDnd.setOnCheckedChangeListener { _, isChecked ->
+            if (isChecked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val nm = getSystemService(NotificationManager::class.java)
+                if (!nm.isNotificationPolicyAccessGranted) {
+                    Toast.makeText(
+                        this,
+                        "Aktifkan izin Akses Jangan Ganggu (DND) agar bisa menembus Silent/DND",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    try {
+                        startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }
+
         fun updateVoicePanelsVisibility() {
             layoutOnlineAiOptions.visibility = if (rbModeOnlineAi.isChecked) View.VISIBLE else View.GONE
             layoutLocalTtsOptions.visibility = if (rbModeLocalTts.isChecked) View.VISIBLE else View.GONE
@@ -280,6 +308,7 @@ class MainActivity : AppCompatActivity() {
         fun populateFormFromPrefs() {
             switchService.isChecked = prefs.isServiceEnabled
             switchPlugUnplug.isChecked = prefs.notifyPlugUnplug
+            switchOverrideSilentDnd.isChecked = prefs.overrideSilentDnd
             switchPopupAlert.isChecked = prefs.showPopupAlert
             switchBeep.isChecked = prefs.useBeep
 
@@ -296,6 +325,16 @@ class MainActivity : AppCompatActivity() {
                 PrefsManager.VOICE_MODE_CUSTOM_MP3 -> rbModeCustomMp3.isChecked = true
                 else -> rbModeOff.isChecked = true
             }
+
+            when (prefs.ttsLanguageCode) {
+                "ja" -> rbLangJa.isChecked = true
+                "en" -> rbLangEn.isChecked = true
+                "ko" -> rbLangKo.isChecked = true
+                "jv" -> rbLangJv.isChecked = true
+                "su" -> rbLangSu.isChecked = true
+                else -> rbLangId.isChecked = true
+            }
+            switchAutoTranslate.isChecked = prefs.autoTranslateTts
 
             if (prefs.onlineAiProvider == PrefsManager.AI_PROVIDER_ELEVENLABS) {
                 rbAiElevenLabs.isChecked = true
@@ -393,6 +432,7 @@ class MainActivity : AppCompatActivity() {
 
             prefs.isServiceEnabled = switchService.isChecked
             prefs.notifyPlugUnplug = switchPlugUnplug.isChecked
+            prefs.overrideSilentDnd = switchOverrideSilentDnd.isChecked
             prefs.showPopupAlert = switchPopupAlert.isChecked
             prefs.useBeep = switchBeep.isChecked
 
@@ -406,6 +446,16 @@ class MainActivity : AppCompatActivity() {
                 rbModeCustomMp3.isChecked -> PrefsManager.VOICE_MODE_CUSTOM_MP3
                 else -> PrefsManager.VOICE_MODE_OFF
             }
+
+            prefs.ttsLanguageCode = when {
+                rbLangJa.isChecked -> "ja"
+                rbLangEn.isChecked -> "en"
+                rbLangKo.isChecked -> "ko"
+                rbLangJv.isChecked -> "jv"
+                rbLangSu.isChecked -> "su"
+                else -> "id"
+            }
+            prefs.autoTranslateTts = switchAutoTranslate.isChecked
 
             prefs.voiceSpeed = speedVal
             prefs.voicePitch = pitchVal
@@ -480,7 +530,7 @@ class MainActivity : AppCompatActivity() {
         btnResetAll.setOnClickListener {
             AlertDialog.Builder(this)
                 .setTitle("Reset Pengaturan?")
-                .setMessage("Semua teks voice, batas persentase, file rekaman suara, dan cache audio akan dikembalikan ke pengaturan awal.")
+                .setMessage("Semua teks voice, bahasa, batas persentase, file rekaman suara, dan cache audio akan dikembalikan ke pengaturan awal.")
                 .setPositiveButton("Ya, Reset") { _, _ ->
                     prefs.resetAllToDefault()
                     populateFormFromPrefs()
