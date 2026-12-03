@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.57] (Code: 58) - 2026-12-03
+- Update PrefsManager.kt
+
 ## [1.0.56] (Code: 57) - 2026-12-03
 - Update AndroidManifest.xml
 
