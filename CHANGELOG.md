@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.44] (Code: 45) - 2026-12-03
+- Update PrefsManager.kt
+
 ## [1.0.43] (Code: 44) - 2026-12-03
 - Update AndroidManifest.xml
 
