@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 22,
+    "versionName": "1.0.21",
+    "date": "2026-12-03",
+    "notes": "Create \u200bapp/src/main/res/layout/activity_main.xml"
+  },
+  {
     "versionCode": 21,
     "versionName": "1.0.20",
     "date": "2026-12-03",

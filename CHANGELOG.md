@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.21] (Code: 22) - 2026-12-03
+- Create ​app/src/main/res/layout/activity_main.xml
+
 ## [1.0.20] (Code: 21) - 2026-12-03
 - Delete BatteryMonitorService.kt
 
