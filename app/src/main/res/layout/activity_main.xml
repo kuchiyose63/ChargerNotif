@@ -472,6 +472,14 @@
                 android:textColor="#F8FAFC" />
 
             <com.google.android.material.materialswitch.MaterialSwitch
+                android:id="@+id/switchOverrideSilentDnd"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Paksa Bunyi Saat Silent / DND (Override)"
+                android:textColor="#38BDF8" />
+
+            <com.google.android.material.materialswitch.MaterialSwitch
                 android:id="@+id/switchPopupAlert"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -603,7 +611,7 @@
                     android:id="@+id/rbModeLocalTts"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="TTS Lokal Perangkat (Offline Bahasa Indonesia)"
+                    android:text="TTS Lokal Perangkat (Offline)"
                     android:textColor="#F8FAFC" />
 
                 <RadioButton
@@ -620,6 +628,82 @@
                     android:text="Tanpa Suara Bicara (Hanya Notifikasi &amp; Getar)"
                     android:textColor="#94A3B8" />
             </RadioGroup>
+
+            <!-- Bahasa TTS & Auto-Translate -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="#111827"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Bahasa Suara TTS &amp; Auto-Translate"
+                    android:textColor="#E2E8F0"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <RadioGroup
+                    android:id="@+id/rgTtsLanguage"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="vertical">
+
+                    <RadioButton
+                        android:id="@+id/rbLangId"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Bahasa Indonesia (id)"
+                        android:textColor="#CBD5E1" />
+
+                    <RadioButton
+                        android:id="@+id/rbLangJa"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Bahasa Jepang / Anime (ja)"
+                        android:textColor="#CBD5E1" />
+
+                    <RadioButton
+                        android:id="@+id/rbLangEn"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Bahasa Inggris (en)"
+                        android:textColor="#CBD5E1" />
+
+                    <RadioButton
+                        android:id="@+id/rbLangKo"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Bahasa Korea (ko)"
+                        android:textColor="#CBD5E1" />
+
+                    <RadioButton
+                        android:id="@+id/rbLangJv"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Bahasa Jawa (jv)"
+                        android:textColor="#CBD5E1" />
+
+                    <RadioButton
+                        android:id="@+id/rbLangSu"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="Bahasa Sunda (su)"
+                        android:textColor="#CBD5E1" />
+                </RadioGroup>
+
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/switchAutoTranslate"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Auto-Translate Kalimat Input ke Bahasa Target"
+                    android:textColor="#38BDF8" />
+            </LinearLayout>
 
             <!-- Kecepatan & Nada Suara Universal -->
             <LinearLayout
@@ -722,7 +806,7 @@
                         android:id="@+id/rbAiGoogleId"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Google Neural Indonesia (Gratis Tanpa API Key)"
+                        android:text="Google Neural TTS (Gratis Tanpa API Key)"
                         android:textColor="#CBD5E1" />
 
                     <RadioButton
@@ -762,7 +846,7 @@
                     android:text="Hapus Cache Audio Online (Render Ulang)" />
             </LinearLayout>
 
-            <!-- Panel Pengaturan TTS Lokal Indonesia -->
+            <!-- Panel Pengaturan TTS Lokal -->
             <LinearLayout
                 android:id="@+id/layoutLocalTtsOptions"
                 android:layout_width="match_parent"
@@ -775,7 +859,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="TTS Lokal Perangkat (Bahasa Indonesia)"
+                    android:text="TTS Lokal Perangkat (Offline)"
                     android:textColor="#E2E8F0"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -786,7 +870,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:text="Unduh / Cek Paket Suara Indonesia di HP" />
+                    android:text="Unduh / Cek Paket Suara TTS di HP" />
             </LinearLayout>
 
             <!-- Panel Pengaturan MP3 Custom + Tombol Rekam & Hapus -->
