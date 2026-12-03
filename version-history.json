@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 36,
+    "versionName": "1.0.35",
+    "date": "2026-12-03",
+    "notes": "Update BatteryTelemetryHelper.kt"
+  },
+  {
     "versionCode": 35,
     "versionName": "1.0.34",
     "date": "2026-12-03",

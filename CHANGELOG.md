@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.35] (Code: 36) - 2026-12-03
+- Update BatteryTelemetryHelper.kt
+
 ## [1.0.34] (Code: 35) - 2026-12-03
 - Update PrefsManager.kt
 
