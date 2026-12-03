@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.7] (Code: 8) - 2026-12-03
+- Create app/src/main/AndroidManifest.xml
+
 ## [1.0.6] (Code: 7) - 2026-12-03
 - Create settings.gradle.kts
 
