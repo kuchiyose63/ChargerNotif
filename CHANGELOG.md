@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.83] (Code: 84) - 2026-12-03
+- Update activity_main.xml
+
 ## [1.0.82] (Code: 83) - 2026-12-03
 - Update BatteryMonitorService.kt
 
