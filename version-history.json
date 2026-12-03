@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 10,
+    "versionName": "1.0.9",
+    "date": "2026-12-03",
+    "notes": "Create app/src/main/res/values/themes.xml"
+  },
+  {
     "versionCode": 9,
     "versionName": "1.0.8",
     "date": "2026-12-03",
