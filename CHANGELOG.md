@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.14] (Code: 15) - 2026-12-03
+- Create colors.xml
+
 ## [1.0.13] (Code: 14) - 2026-12-03
 - Create ic_launcher_round.xml
 
