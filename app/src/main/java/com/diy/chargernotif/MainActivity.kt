@@ -41,6 +41,8 @@ class MainActivity : AppCompatActivity() {
 
     // Komponen Dashboard Monitor
     private lateinit var chargingGaugeView: ChargingGaugeView
+    private lateinit var liveMascotView: AndroidMascotView
+    private lateinit var tvLiveMascotStatus: TextView
     private lateinit var liveChartView: LiveCurrentChartView
     private lateinit var tvTopPlugBadge: TextView
     private lateinit var tvMinMa: TextView
@@ -145,6 +147,8 @@ class MainActivity : AppCompatActivity() {
 
         // Monitor Views
         chargingGaugeView = findViewById(R.id.chargingGaugeView)
+        liveMascotView = findViewById(R.id.liveMascotView)
+        tvLiveMascotStatus = findViewById(R.id.tvLiveMascotStatus)
         liveChartView = findViewById(R.id.liveChartView)
         tvMinMa = findViewById(R.id.tvMinMa)
         tvMaxMa = findViewById(R.id.tvMaxMa)
@@ -690,6 +694,25 @@ class MainActivity : AppCompatActivity() {
 
         chargingGaugeView.updateTelemetry(t.percentage, t.signedCurrentMa, t.speedTier)
         liveChartView.addSample(t.absCurrentMa, t.speedTier)
+
+        // Sinkronkan maskot robot & tanda status di Monitor Live
+        val (mascotState, mascotStatusText, badgeColorHex) = when {
+            t.isCharging && t.percentage >= prefs.fullBatteryThreshold ->
+                Triple(MascotState.FULL_BATTERY, "Target Penuh!", "#22C55E")
+            t.isCharging && t.speedTier == ChargeSpeedTier.SLOW_CHARGING ->
+                Triple(MascotState.SLOW_CHARGER, "Cas Lambat", "#F97316")
+            t.isCharging && t.speedTier == ChargeSpeedTier.FAST_CHARGING ->
+                Triple(MascotState.CHARGING, "Isi Daya Cepat", "#22C55E")
+            t.isCharging ->
+                Triple(MascotState.CHARGING, "Sedang Mengisi", "#38BDF8")
+            t.percentage <= prefs.lowBatteryThreshold ->
+                Triple(MascotState.LOW_BATTERY, "Baterai Lemah!", "#EF4444")
+            else ->
+                Triple(MascotState.UNPLUGGED, "Mode Baterai", "#94A3B8")
+        }
+        liveMascotView.setMascotState(mascotState)
+        tvLiveMascotStatus.text = mascotStatusText
+        tvLiveMascotStatus.setTextColor(Color.parseColor(badgeColorHex))
 
         tvTopPlugBadge.text = t.speedLabel
         val badgeColor = when (t.speedTier) {
