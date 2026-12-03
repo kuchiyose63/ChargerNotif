@@ -12,9 +12,11 @@ import android.os.Looper
 import android.provider.OpenableColumns
 import android.provider.Settings
 import android.speech.tts.TextToSpeech
+import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -22,14 +24,17 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.material.materialswitch.MaterialSwitch
+import java.io.File
 import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var prefs: PrefsManager
+    private lateinit var voiceRecorder: VoiceRecorderHelper
     private val uiHandler = Handler(Looper.getMainLooper())
 
     // Komponen Dashboard Monitor
@@ -42,23 +47,33 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvEstimateHeader: TextView
     private lateinit var tvEstimateDuration: TextView
     private lateinit var tvEstimateFinishClock: TextView
+    private lateinit var tvDetailChargerType: TextView
     private lateinit var tvDetailHealth: TextView
-    private lateinit var tvDetailTemp: TextView
-    private lateinit var tvDetailVoltage: TextView
+    private lateinit var tvDetailTempVolt: TextView
     private lateinit var tvDetailSourceTech: TextView
 
-    // Komponen Tombol MP3
+    // Komponen Aplikasi Konsumsi Baterai
+    private lateinit var btnGrantUsagePerm: Button
+    private lateinit var containerBatteryApps: LinearLayout
+
+    // Komponen MP3 & Rekam
     private lateinit var btnPickMp3Plug: Button
     private lateinit var btnPickMp3Slow: Button
     private lateinit var btnPickMp3Low: Button
     private lateinit var btnPickMp3Full: Button
+    private lateinit var btnRecPlug: Button
+    private lateinit var btnRecSlow: Button
+    private lateinit var btnRecLow: Button
+    private lateinit var btnRecFull: Button
 
     private var sessionMinMa: Int = Int.MAX_VALUE
     private var sessionMaxMa: Int = 0
     private var lastChargingState: Boolean? = null
 
-    private enum class Mp3Slot { PLUG, SLOW, LOW, FULL }
-    private var pendingMp3Slot: Mp3Slot = Mp3Slot.PLUG
+    private enum class AudioSlot { PLUG, SLOW, LOW, FULL }
+    private var pendingPickSlot: AudioSlot = AudioSlot.PLUG
+    private var activeRecordingSlot: AudioSlot? = null
+    private var pendingRecordSlotAfterPerm: AudioSlot? = null
 
     private val audioPickerLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -72,14 +87,26 @@ class MainActivity : AppCompatActivity() {
             } catch (_: Exception) {
             }
             val uriStr = uri.toString()
-            when (pendingMp3Slot) {
-                Mp3Slot.PLUG -> prefs.mp3UriPlug = uriStr
-                Mp3Slot.SLOW -> prefs.mp3UriSlow = uriStr
-                Mp3Slot.LOW -> prefs.mp3UriLow = uriStr
-                Mp3Slot.FULL -> prefs.mp3UriFull = uriStr
+            when (pendingPickSlot) {
+                AudioSlot.PLUG -> prefs.mp3UriPlug = uriStr
+                AudioSlot.SLOW -> prefs.mp3UriSlow = uriStr
+                AudioSlot.LOW -> prefs.mp3UriLow = uriStr
+                AudioSlot.FULL -> prefs.mp3UriFull = uriStr
             }
             updateMp3ButtonLabels()
             Toast.makeText(this, "File audio dipilih", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private val micPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val slot = pendingRecordSlotAfterPerm
+        pendingRecordSlotAfterPerm = null
+        if (granted && slot != null) {
+            toggleRecordingForSlot(slot)
+        } else if (!granted) {
+            Toast.makeText(this, "Izin mikrofon diperlukan untuk merekam suara", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -99,6 +126,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         prefs = PrefsManager(this)
+        voiceRecorder = VoiceRecorderHelper(this)
         requestNotificationPermissionIfNeeded()
 
         val tvVersion = findViewById<TextView>(R.id.tvVersion)
@@ -118,11 +146,15 @@ class MainActivity : AppCompatActivity() {
         tvEstimateHeader = findViewById(R.id.tvEstimateHeader)
         tvEstimateDuration = findViewById(R.id.tvEstimateDuration)
         tvEstimateFinishClock = findViewById(R.id.tvEstimateFinishClock)
+        tvDetailChargerType = findViewById(R.id.tvDetailChargerType)
         tvDetailHealth = findViewById(R.id.tvDetailHealth)
-        tvDetailTemp = findViewById(R.id.tvDetailTemp)
-        tvDetailVoltage = findViewById(R.id.tvDetailVoltage)
+        tvDetailTempVolt = findViewById(R.id.tvDetailTempVolt)
         tvDetailSourceTech = findViewById(R.id.tvDetailSourceTech)
         val tvResetChart = findViewById<TextView>(R.id.tvResetChart)
+
+        btnGrantUsagePerm = findViewById(R.id.btnGrantUsagePerm)
+        containerBatteryApps = findViewById(R.id.containerBatteryApps)
+        val tvRefreshApps = findViewById<TextView>(R.id.tvRefreshApps)
 
         // Settings Views
         val switchService = findViewById<MaterialSwitch>(R.id.switchService)
@@ -140,6 +172,9 @@ class MainActivity : AppCompatActivity() {
         val rbModeCustomMp3 = findViewById<RadioButton>(R.id.rbModeCustomMp3)
         val rbModeOff = findViewById<RadioButton>(R.id.rbModeOff)
 
+        val etVoiceSpeed = findViewById<EditText>(R.id.etVoiceSpeed)
+        val etVoicePitch = findViewById<EditText>(R.id.etVoicePitch)
+
         val layoutOnlineAiOptions = findViewById<LinearLayout>(R.id.layoutOnlineAiOptions)
         val layoutLocalTtsOptions = findViewById<LinearLayout>(R.id.layoutLocalTtsOptions)
         val layoutCustomMp3Options = findViewById<LinearLayout>(R.id.layoutCustomMp3Options)
@@ -149,24 +184,33 @@ class MainActivity : AppCompatActivity() {
         val rbAiElevenLabs = findViewById<RadioButton>(R.id.rbAiElevenLabs)
         val etElevenApiKey = findViewById<EditText>(R.id.etElevenApiKey)
         val etElevenVoiceId = findViewById<EditText>(R.id.etElevenVoiceId)
+        val btnClearTtsCache = findViewById<Button>(R.id.btnClearTtsCache)
 
-        val rgLocalStyle = findViewById<RadioGroup>(R.id.rgLocalStyle)
-        val rbLocalAnime = findViewById<RadioButton>(R.id.rbLocalAnime)
-        val rbLocalNormal = findViewById<RadioButton>(R.id.rbLocalNormal)
         val btnInstallTtsData = findViewById<Button>(R.id.btnInstallTtsData)
 
         btnPickMp3Plug = findViewById(R.id.btnPickMp3Plug)
         btnPickMp3Slow = findViewById(R.id.btnPickMp3Slow)
         btnPickMp3Low = findViewById(R.id.btnPickMp3Low)
         btnPickMp3Full = findViewById(R.id.btnPickMp3Full)
+        btnRecPlug = findViewById(R.id.btnRecPlug)
+        btnRecSlow = findViewById(R.id.btnRecSlow)
+        btnRecLow = findViewById(R.id.btnRecLow)
+        btnRecFull = findViewById(R.id.btnRecFull)
         val switchSpeakAfterMp3 = findViewById<MaterialSwitch>(R.id.switchSpeakAfterMp3)
+
+        val etTextPlug = findViewById<EditText>(R.id.etTextPlug)
+        val etTextSlow = findViewById<EditText>(R.id.etTextSlow)
+        val etTextLow = findViewById<EditText>(R.id.etTextLow)
+        val etTextFull = findViewById<EditText>(R.id.etTextFull)
 
         val tvQuietLabel = findViewById<TextView>(R.id.tvQuietLabel)
         val etQuietStart = findViewById<EditText>(R.id.etQuietStart)
         val etQuietEnd = findViewById<EditText>(R.id.etQuietEnd)
 
         val btnSave = findViewById<Button>(R.id.btnSave)
-        val btnTestVoice = findViewById<Button>(R.id.btnTestVoice)
+        val btnTestSlow = findViewById<Button>(R.id.btnTestSlow)
+        val btnTestPlug = findViewById<Button>(R.id.btnTestPlug)
+        val btnTestFull = findViewById<Button>(R.id.btnTestFull)
         val btnOverlayPerm = findViewById<Button>(R.id.btnOverlayPerm)
         val btnBatteryOpt = findViewById<Button>(R.id.btnBatteryOpt)
 
@@ -182,6 +226,7 @@ class MainActivity : AppCompatActivity() {
         btnTabMonitor.setOnClickListener {
             scrollMonitorTab.visibility = View.VISIBLE
             scrollSettingsTab.visibility = View.GONE
+            refreshConsumingAppsList()
         }
         btnTabSettings.setOnClickListener {
             scrollMonitorTab.visibility = View.GONE
@@ -193,6 +238,20 @@ class MainActivity : AppCompatActivity() {
             sessionMaxMa = 0
             liveChartView.clearHistory()
             refreshLiveMonitor()
+            Toast.makeText(this, "Grafik & Min/Max direset", Toast.LENGTH_SHORT).show()
+        }
+
+        btnGrantUsagePerm.setOnClickListener {
+            try {
+                startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            } catch (_: Exception) {
+                Toast.makeText(this, "Buka Setelan > Akses Penggunaan", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        tvRefreshApps.setOnClickListener {
+            refreshConsumingAppsList()
+            Toast.makeText(this, "Daftar aplikasi diperbarui", Toast.LENGTH_SHORT).show()
         }
 
         // Load Saved Settings
@@ -204,6 +263,9 @@ class MainActivity : AppCompatActivity() {
         etLowThreshold.setText(prefs.lowBatteryThreshold.toString())
         etFullThreshold.setText(prefs.fullBatteryThreshold.toString())
         etCapacityMah.setText(prefs.batteryCapacityMah.toString())
+
+        etVoiceSpeed.setText(String.format(Locale.US, "%.2f", prefs.voiceSpeed))
+        etVoicePitch.setText(String.format(Locale.US, "%.2f", prefs.voicePitch))
 
         when (prefs.voiceMode) {
             PrefsManager.VOICE_MODE_ONLINE_AI -> rbModeOnlineAi.isChecked = true
@@ -220,14 +282,13 @@ class MainActivity : AppCompatActivity() {
         etElevenApiKey.setText(prefs.elevenLabsApiKey)
         etElevenVoiceId.setText(prefs.elevenLabsVoiceId)
 
-        if (prefs.localTtsStyle == PrefsManager.STYLE_ANIME) {
-            rbLocalAnime.isChecked = true
-        } else {
-            rbLocalNormal.isChecked = true
-        }
-
         switchSpeakAfterMp3.isChecked = prefs.speakTelemetryAfterMp3
         updateMp3ButtonLabels()
+
+        etTextPlug.setText(prefs.customTextPlug)
+        etTextSlow.setText(prefs.customTextSlow)
+        etTextLow.setText(prefs.customTextLow)
+        etTextFull.setText(prefs.customTextFull)
 
         fun updateVoicePanelsVisibility() {
             layoutOnlineAiOptions.visibility = if (rbModeOnlineAi.isChecked) View.VISIBLE else View.GONE
@@ -240,28 +301,38 @@ class MainActivity : AppCompatActivity() {
             updateVoicePanelsVisibility()
         }
 
-        // MP3 File Pickers
+        btnClearTtsCache.setOnClickListener {
+            OnlineAiTtsPlayer(this).clearTtsCache()
+            Toast.makeText(this, "Cache audio online dibersihkan", Toast.LENGTH_SHORT).show()
+        }
+
+        // MP3 Pickers
         btnPickMp3Plug.setOnClickListener {
-            pendingMp3Slot = Mp3Slot.PLUG
+            pendingPickSlot = AudioSlot.PLUG
             audioPickerLauncher.launch(arrayOf("audio/*"))
         }
         btnPickMp3Slow.setOnClickListener {
-            pendingMp3Slot = Mp3Slot.SLOW
+            pendingPickSlot = AudioSlot.SLOW
             audioPickerLauncher.launch(arrayOf("audio/*"))
         }
         btnPickMp3Low.setOnClickListener {
-            pendingMp3Slot = Mp3Slot.LOW
+            pendingPickSlot = AudioSlot.LOW
             audioPickerLauncher.launch(arrayOf("audio/*"))
         }
         btnPickMp3Full.setOnClickListener {
-            pendingMp3Slot = Mp3Slot.FULL
+            pendingPickSlot = AudioSlot.FULL
             audioPickerLauncher.launch(arrayOf("audio/*"))
         }
 
+        // Direct Mic Recorders (Auto-Clear)
+        btnRecPlug.setOnClickListener { requestMicAndToggleRecord(AudioSlot.PLUG) }
+        btnRecSlow.setOnClickListener { requestMicAndToggleRecord(AudioSlot.SLOW) }
+        btnRecLow.setOnClickListener { requestMicAndToggleRecord(AudioSlot.LOW) }
+        btnRecFull.setOnClickListener { requestMicAndToggleRecord(AudioSlot.FULL) }
+
         btnInstallTtsData.setOnClickListener {
             try {
-                val installIntent = Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
-                startActivity(installIntent)
+                startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA))
             } catch (_: Exception) {
                 try {
                     startActivity(Intent("com.android.settings.TTS_SETTINGS"))
@@ -275,10 +346,14 @@ class MainActivity : AppCompatActivity() {
         etQuietStart.setText(prefs.quietStartHour.toString())
         etQuietEnd.setText(prefs.quietEndHour.toString())
 
-        btnSave.setOnClickListener {
+        fun applyFormToPrefs() {
             val lowVal = etLowThreshold.text.toString().toIntOrNull()?.coerceIn(1, 99) ?: prefs.lowBatteryThreshold
             val fullVal = etFullThreshold.text.toString().toIntOrNull()?.coerceIn(10, 100) ?: prefs.fullBatteryThreshold
             val capVal = etCapacityMah.text.toString().toIntOrNull()?.coerceIn(500, 20000) ?: prefs.batteryCapacityMah
+            val speedVal = etVoiceSpeed.text.toString().replace(",", ".").toFloatOrNull()?.coerceIn(0.7f, 2.0f)
+                ?: prefs.voiceSpeed
+            val pitchVal = etVoicePitch.text.toString().replace(",", ".").toFloatOrNull()?.coerceIn(0.7f, 1.6f)
+                ?: prefs.voicePitch
             val startHour = etQuietStart.text.toString().toIntOrNull()?.coerceIn(0, 23) ?: prefs.quietStartHour
             val endHour = etQuietEnd.text.toString().toIntOrNull()?.coerceIn(0, 23) ?: prefs.quietEndHour
 
@@ -298,6 +373,9 @@ class MainActivity : AppCompatActivity() {
                 else -> PrefsManager.VOICE_MODE_OFF
             }
 
+            prefs.voiceSpeed = speedVal
+            prefs.voicePitch = pitchVal
+
             prefs.onlineAiProvider = if (rbAiElevenLabs.isChecked) {
                 PrefsManager.AI_PROVIDER_ELEVENLABS
             } else {
@@ -305,56 +383,40 @@ class MainActivity : AppCompatActivity() {
             }
             prefs.elevenLabsApiKey = etElevenApiKey.text.toString()
             prefs.elevenLabsVoiceId = etElevenVoiceId.text.toString()
-
-            prefs.localTtsStyle = if (rbLocalAnime.isChecked) {
-                PrefsManager.STYLE_ANIME
-            } else {
-                PrefsManager.STYLE_NORMAL
-            }
-
             prefs.speakTelemetryAfterMp3 = switchSpeakAfterMp3.isChecked
+
+            prefs.customTextPlug = etTextPlug.text.toString()
+            prefs.customTextSlow = etTextSlow.text.toString()
+            prefs.customTextLow = etTextLow.text.toString()
+            prefs.customTextFull = etTextFull.text.toString()
+
             prefs.quietStartHour = startHour
             prefs.quietEndHour = endHour
-
             tvQuietLabel.text = "Jam Tenang: ${formatHour(startHour)} - ${formatHour(endHour)}"
+        }
 
+        btnSave.setOnClickListener {
+            applyFormToPrefs()
             val svcIntent = Intent(this, BatteryMonitorService::class.java)
             if (prefs.isServiceEnabled) {
                 ContextCompat.startForegroundService(this, svcIntent)
             } else {
                 stopService(svcIntent)
             }
-
             Toast.makeText(this, "Pengaturan disimpan & diterapkan", Toast.LENGTH_SHORT).show()
         }
 
-        btnTestVoice.setOnClickListener {
-            // Simpan pilihan mode suara sementara agar langsung dites saat tombol diklik
-            prefs.voiceMode = when {
-                rbModeOnlineAi.isChecked -> PrefsManager.VOICE_MODE_ONLINE_AI
-                rbModeLocalTts.isChecked -> PrefsManager.VOICE_MODE_LOCAL_TTS
-                rbModeCustomMp3.isChecked -> PrefsManager.VOICE_MODE_CUSTOM_MP3
-                else -> PrefsManager.VOICE_MODE_OFF
-            }
-            prefs.onlineAiProvider = if (rbAiElevenLabs.isChecked) {
-                PrefsManager.AI_PROVIDER_ELEVENLABS
-            } else {
-                PrefsManager.AI_PROVIDER_GOOGLE_ID
-            }
-            prefs.elevenLabsApiKey = etElevenApiKey.text.toString()
-            prefs.elevenLabsVoiceId = etElevenVoiceId.text.toString()
-            prefs.localTtsStyle = if (rbLocalAnime.isChecked) {
-                PrefsManager.STYLE_ANIME
-            } else {
-                PrefsManager.STYLE_NORMAL
-            }
-            prefs.speakTelemetryAfterMp3 = switchSpeakAfterMp3.isChecked
-            prefs.useBeep = switchBeep.isChecked
-
-            val testIntent = Intent(this, BatteryMonitorService::class.java).apply {
-                action = BatteryMonitorService.ACTION_TEST_VOICE
-            }
-            ContextCompat.startForegroundService(this, testIntent)
+        btnTestSlow.setOnClickListener {
+            applyFormToPrefs()
+            triggerTestSlot("slow")
+        }
+        btnTestPlug.setOnClickListener {
+            applyFormToPrefs()
+            triggerTestSlot("plug")
+        }
+        btnTestFull.setOnClickListener {
+            applyFormToPrefs()
+            triggerTestSlot("full")
         }
 
         btnOverlayPerm.setOnClickListener {
@@ -381,9 +443,76 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun triggerTestSlot(slot: String) {
+        val testIntent = Intent(this, BatteryMonitorService::class.java).apply {
+            action = BatteryMonitorService.ACTION_TEST_VOICE
+            putExtra(BatteryMonitorService.EXTRA_TEST_SLOT, slot)
+        }
+        ContextCompat.startForegroundService(this, testIntent)
+    }
+
+    private fun requestMicAndToggleRecord(slot: AudioSlot) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+            == PackageManager.PERMISSION_GRANTED
+        ) {
+            toggleRecordingForSlot(slot)
+        } else {
+            pendingRecordSlotAfterPerm = slot
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    private fun toggleRecordingForSlot(slot: AudioSlot) {
+        if (voiceRecorder.isCurrentlyRecording()) {
+            val finishedSlot = activeRecordingSlot ?: slot
+            val savedUri = voiceRecorder.stopAndSave(finishedSlot.name.lowercase(Locale.US))
+            activeRecordingSlot = null
+            resetRecordButtonTexts()
+
+            if (savedUri != null) {
+                val uriStr = savedUri.toString()
+                when (finishedSlot) {
+                    AudioSlot.PLUG -> prefs.mp3UriPlug = uriStr
+                    AudioSlot.SLOW -> prefs.mp3UriSlow = uriStr
+                    AudioSlot.LOW -> prefs.mp3UriLow = uriStr
+                    AudioSlot.FULL -> prefs.mp3UriFull = uriStr
+                }
+                updateMp3ButtonLabels()
+                Toast.makeText(this, "Rekaman jernih (Auto-Clear) tersimpan!", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(this, "Rekaman terlalu pendek atau gagal disimpan", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+
+        val started = voiceRecorder.startRecording { err ->
+            Toast.makeText(this, err, Toast.LENGTH_SHORT).show()
+        }
+        if (started) {
+            activeRecordingSlot = slot
+            resetRecordButtonTexts()
+            val targetBtn = when (slot) {
+                AudioSlot.PLUG -> btnRecPlug
+                AudioSlot.SLOW -> btnRecSlow
+                AudioSlot.LOW -> btnRecLow
+                AudioSlot.FULL -> btnRecFull
+            }
+            targetBtn.text = "Stop"
+            Toast.makeText(this, "Merekam... Tekan Stop jika selesai", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun resetRecordButtonTexts() {
+        btnRecPlug.text = "Rekam"
+        btnRecSlow.text = "Rekam"
+        btnRecLow.text = "Rekam"
+        btnRecFull.text = "Rekam"
+    }
+
     override fun onResume() {
         super.onResume()
         uiHandler.post(telemetryRunnable)
+        refreshConsumingAppsList()
     }
 
     override fun onPause() {
@@ -433,32 +562,157 @@ class MainActivity : AppCompatActivity() {
             tvEstimateFinishClock.text = "Perkiraan habis pukul ${t.finishTimeFormatted}"
         }
 
+        tvDetailChargerType.text = t.chargerTypeDetail
         tvDetailHealth.text = t.healthText
-        tvDetailTemp.text = String.format(Locale.US, "%.1f °C", t.temperatureCelsius)
-        tvDetailVoltage.text = String.format(Locale.US, "%.3f V", t.voltageVolt)
+        tvDetailTempVolt.text = String.format(Locale.US, "%.1f °C • %.3f V", t.temperatureCelsius, t.voltageVolt)
         tvDetailSourceTech.text = "${t.plugSourceText} • ${t.technology}"
     }
 
+    private fun refreshConsumingAppsList() {
+        val hasPerm = AppPowerMonitorHelper.hasUsageStatsPermission(this)
+        btnGrantUsagePerm.visibility = if (hasPerm) View.GONE else View.VISIBLE
+        containerBatteryApps.removeAllViews()
+
+        if (!hasPerm) return
+
+        val apps = AppPowerMonitorHelper.getTopBatteryConsumingApps(this, limit = 8)
+        if (apps.isEmpty()) {
+            val emptyTv = TextView(this).apply {
+                text = "Belum ada data pemakaian aplikasi tercatat."
+                setTextColor(Color.parseColor("#94A3B8"))
+                textSize = 12f
+                setPadding(0, 8, 0, 8)
+            }
+            containerBatteryApps.addView(emptyTv)
+            return
+        }
+
+        for (item in apps) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(8, 14, 8, 14)
+                setOnClickListener { showAppActionDialog(item) }
+            }
+
+            val iconView = ImageView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(84, 84)
+                if (item.icon != null) {
+                    setImageDrawable(item.icon)
+                } else {
+                    setImageResource(R.drawable.ic_battery_bolt)
+                }
+            }
+
+            val textCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = 24
+                }
+            }
+
+            val titleTv = TextView(this).apply {
+                text = item.appName
+                setTextColor(Color.parseColor("#F8FAFC"))
+                textSize = 14f
+                paint.isFakeBoldText = true
+            }
+
+            val subTv = TextView(this).apply {
+                text = AppPowerMonitorHelper.formatUsageSubtitle(item)
+                setTextColor(Color.parseColor("#94A3B8"))
+                textSize = 12f
+            }
+
+            textCol.addView(titleTv)
+            textCol.addView(subTv)
+
+            val actionHint = TextView(this).apply {
+                text = "Atur >"
+                setTextColor(Color.parseColor("#38BDF8"))
+                textSize = 12f
+                paint.isFakeBoldText = true
+            }
+
+            row.addView(iconView)
+            row.addView(textCol)
+            row.addView(actionHint)
+            containerBatteryApps.addView(row)
+        }
+    }
+
+    private fun showAppActionDialog(item: AppBatteryUsageItem) {
+        val options = arrayOf(
+            "Kill App (Hentikan Proses Latar Belakang)",
+            "Force Stop / Deep Sleep (Buka Info Aplikasi)",
+            "Nonaktifkan / Atur Penghemat Baterai Aplikasi",
+            "Buka Aplikasi"
+        )
+
+        AlertDialog.Builder(this)
+            .setTitle(item.appName)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> {
+                        AppPowerMonitorHelper.trySoftKillBackground(this, item.packageName)
+                        Toast.makeText(
+                            this,
+                            "Proses latar belakang ${item.appName} dibersihkan",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        refreshConsumingAppsList()
+                    }
+                    1, 2 -> {
+                        openAppSystemDetails(item.packageName)
+                    }
+                    3 -> {
+                        val launchIntent = packageManager.getLaunchIntentForPackage(item.packageName)
+                        if (launchIntent != null) {
+                            startActivity(launchIntent)
+                        } else {
+                            Toast.makeText(this, "Aplikasi sistem tidak bisa dibuka langsung", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
+
+    private fun openAppSystemDetails(packageName: String) {
+        try {
+            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.parse("package:$packageName")
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Gagal membuka pengaturan aplikasi", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     private fun updateMp3ButtonLabels() {
-        btnPickMp3Plug.text = "1. MP3 Colok Charger: ${resolveFileName(prefs.mp3UriPlug)}"
-        btnPickMp3Slow.text = "2. MP3 Cas Lambat: ${resolveFileName(prefs.mp3UriSlow)}"
-        btnPickMp3Low.text = "3. MP3 Baterai Lowbat: ${resolveFileName(prefs.mp3UriLow)}"
-        btnPickMp3Full.text = "4. MP3 Baterai Full: ${resolveFileName(prefs.mp3UriFull)}"
+        btnPickMp3Plug.text = "1. Colok: ${resolveFileName(prefs.mp3UriPlug)}"
+        btnPickMp3Slow.text = "2. Lambat: ${resolveFileName(prefs.mp3UriSlow)}"
+        btnPickMp3Low.text = "3. Lowbat: ${resolveFileName(prefs.mp3UriLow)}"
+        btnPickMp3Full.text = "4. Full: ${resolveFileName(prefs.mp3UriFull)}"
     }
 
     private fun resolveFileName(uriString: String): String {
-        if (uriString.isBlank()) return "Belum dipilih"
+        if (uriString.isBlank()) return "Kosong"
         return try {
             val uri = Uri.parse(uriString)
+            if (uri.scheme == "file" && uri.path != null) {
+                return File(uri.path!!).name
+            }
             contentResolver.query(uri, null, null, null, null)?.use { cursor ->
                 val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                 if (cursor.moveToFirst() && nameIdx >= 0) {
                     return cursor.getString(nameIdx)
                 }
             }
-            uri.lastPathSegment ?: "File terpilih"
+            uri.lastPathSegment ?: "Terpilih"
         } catch (_: Exception) {
-            "File terpilih"
+            "Terpilih"
         }
     }
 
