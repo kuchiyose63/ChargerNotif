@@ -42,7 +42,7 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:launchMode="singleTop"
-            android:theme="@style/Theme.Material3.DayNight.Dialog.Alert" />
+            android:theme="@style/Theme.ChargerNotif.TransparentPopup" />
 
         <service
             android:name=".BatteryMonitorService"
