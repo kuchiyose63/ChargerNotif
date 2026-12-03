@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.30] (Code: 31) - 2026-12-03
+- Update AndroidManifest.xml
+
 ## [1.0.29] (Code: 30) - 2026-12-03
 - Create AlertPopupActivity.kt
 
