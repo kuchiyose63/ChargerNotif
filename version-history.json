@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 80,
+    "versionName": "1.0.79",
+    "date": "2026-12-03",
+    "notes": "Update activity_main.xml"
+  },
+  {
     "versionCode": 79,
     "versionName": "1.0.78",
     "date": "2026-12-03",
