@@ -3,7 +3,9 @@ package com.diy.chargernotif
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.media.PlaybackParams
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import org.json.JSONObject
@@ -12,6 +14,7 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 
 class OnlineAiTtsPlayer(private val context: Context) {
@@ -22,6 +25,8 @@ class OnlineAiTtsPlayer(private val context: Context) {
 
     fun playCustomUri(
         uriString: String,
+        speed: Float = 1.0f,
+        pitch: Float = 1.0f,
         onComplete: () -> Unit,
         onError: () -> Unit
     ) {
@@ -51,8 +56,11 @@ class OnlineAiTtsPlayer(private val context: Context) {
                         onError()
                         true
                     }
+                    setOnPreparedListener { mp ->
+                        applySpeedAndPitch(mp, speed, pitch)
+                        mp.start()
+                    }
                     prepareAsync()
-                    setOnPreparedListener { start() }
                 }
                 mediaPlayer = player
             } catch (_: Exception) {
@@ -62,50 +70,89 @@ class OnlineAiTtsPlayer(private val context: Context) {
         }
     }
 
+    /**
+     * Render 1x dan simpan di permanent cache internal (filesDir/tts_cache).
+     * Pemutaran berikutnya dengan teks & voice yang sama berjalan 100% offline dan instan.
+     */
     fun speakOnlineAi(
         text: String,
         prefs: PrefsManager,
         onComplete: () -> Unit,
         onFallbackLocal: () -> Unit
     ) {
+        val speed = prefs.voiceSpeed
+        val pitch = prefs.voicePitch
+        val provider = prefs.onlineAiProvider
+        val voiceId = prefs.elevenLabsVoiceId.ifBlank { "21m00Tcm4TlvDq8ikWAM" }
+        val apiKey = prefs.elevenLabsApiKey
+
+        val cacheDir = File(context.filesDir, "tts_cache").apply { mkdirs() }
+        val cacheKey = sha256("${provider}_${voiceId}_$text")
+        val cachedFile = File(cacheDir, "$cacheKey.mp3")
+
+        // Jika sudah pernah dirender sebelumnya, langsung putar tanpa internet!
+        if (cachedFile.exists() && cachedFile.length() >= 256L) {
+            mainHandler.post {
+                playLocalFile(
+                    file = cachedFile,
+                    speed = speed,
+                    pitch = pitch,
+                    onComplete = onComplete,
+                    onError = {
+                        cachedFile.delete()
+                        onFallbackLocal()
+                    }
+                )
+            }
+            return
+        }
+
         executor.execute {
-            val cacheFile = File(context.cacheDir, "ai_tts_${System.currentTimeMillis()}.mp3")
+            val tempFile = File(cacheDir, "tmp_$cacheKey.mp3")
             val success = try {
-                if (prefs.onlineAiProvider == PrefsManager.AI_PROVIDER_ELEVENLABS &&
-                    prefs.elevenLabsApiKey.isNotBlank()
-                ) {
+                if (provider == PrefsManager.AI_PROVIDER_ELEVENLABS && apiKey.isNotBlank()) {
                     downloadElevenLabsAudio(
                         text = text,
-                        apiKey = prefs.elevenLabsApiKey,
-                        voiceId = prefs.elevenLabsVoiceId.ifBlank { "21m00Tcm4TlvDq8ikWAM" },
-                        outFile = cacheFile
+                        apiKey = apiKey,
+                        voiceId = voiceId,
+                        outFile = tempFile
                     )
                 } else {
-                    downloadGoogleIndonesiaAudio(text = text, outFile = cacheFile)
+                    downloadGoogleIndonesiaAudio(text = text, outFile = tempFile)
                 }
             } catch (_: Exception) {
                 false
             }
 
-            if (!success || !cacheFile.exists() || cacheFile.length() < 256L) {
-                cacheFile.delete()
+            if (!success || !tempFile.exists() || tempFile.length() < 256L) {
+                tempFile.delete()
                 mainHandler.post { onFallbackLocal() }
                 return@execute
             }
 
+            // Simpan permanen agar pemutaran berikutnya tidak perlu unduh ulang
+            tempFile.renameTo(cachedFile)
+
             mainHandler.post {
-                playLocalCachedFile(
-                    file = cacheFile,
-                    onComplete = {
-                        cacheFile.delete()
-                        onComplete()
-                    },
+                playLocalFile(
+                    file = cachedFile,
+                    speed = speed,
+                    pitch = pitch,
+                    onComplete = onComplete,
                     onError = {
-                        cacheFile.delete()
+                        cachedFile.delete()
                         onFallbackLocal()
                     }
                 )
             }
+        }
+    }
+
+    fun clearTtsCache() {
+        try {
+            val cacheDir = File(context.filesDir, "tts_cache")
+            cacheDir.listFiles()?.forEach { it.delete() }
+        } catch (_: Exception) {
         }
     }
 
@@ -148,9 +195,9 @@ class OnlineAiTtsPlayer(private val context: Context) {
             put("text", text)
             put("model_id", "eleven_multilingual_v2")
             put("voice_settings", JSONObject().apply {
-                put("stability", 0.35)
+                put("stability", 0.30)
                 put("similarity_boost", 0.80)
-                put("style", 0.65)
+                put("style", 0.75)
             })
         }.toString()
 
@@ -181,8 +228,10 @@ class OnlineAiTtsPlayer(private val context: Context) {
         }
     }
 
-    private fun playLocalCachedFile(
+    private fun playLocalFile(
         file: File,
+        speed: Float,
+        pitch: Float,
         onComplete: () -> Unit,
         onError: () -> Unit
     ) {
@@ -206,6 +255,7 @@ class OnlineAiTtsPlayer(private val context: Context) {
                     true
                 }
                 prepare()
+                applySpeedAndPitch(this, speed, pitch)
                 start()
             }
             mediaPlayer = player
@@ -213,6 +263,24 @@ class OnlineAiTtsPlayer(private val context: Context) {
             releasePlayer()
             onError()
         }
+    }
+
+    private fun applySpeedAndPitch(mp: MediaPlayer, speed: Float, pitch: Float) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                val params = PlaybackParams().apply {
+                    this.speed = speed.coerceIn(0.7f, 2.0f)
+                    this.pitch = pitch.coerceIn(0.7f, 1.6f)
+                }
+                mp.playbackParams = params
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun sha256(input: String): String {
+        val bytes = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+        return bytes.joinToString("") { "%02x".format(it) }.take(24)
     }
 
     fun releasePlayer() {
