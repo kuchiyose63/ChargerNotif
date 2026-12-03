@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.38] (Code: 39) - 2026-12-03
+- Create OnlineAiTtsPlayer.kt
+
 ## [1.0.37] (Code: 38) - 2026-12-03
 - Create LiveCurrentChartView.kt
 

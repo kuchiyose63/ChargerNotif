@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 39,
+    "versionName": "1.0.38",
+    "date": "2026-12-03",
+    "notes": "Create OnlineAiTtsPlayer.kt"
+  },
+  {
     "versionCode": 38,
     "versionName": "1.0.37",
     "date": "2026-12-03",
