@@ -9,39 +9,90 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.OpenableColumns
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
-import android.widget.SeekBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.material.materialswitch.MaterialSwitch
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var prefs: PrefsManager
     private val uiHandler = Handler(Looper.getMainLooper())
 
-    private lateinit var tvLiveBatteryPct: TextView
-    private lateinit var tvLiveStatusBadge: TextView
-    private lateinit var tvLiveCurrentMa: TextView
-    private lateinit var tvLiveEstimate: TextView
+    // Komponen Dashboard Monitor
+    private lateinit var chargingGaugeView: ChargingGaugeView
+    private lateinit var liveChartView: LiveCurrentChartView
+    private lateinit var tvTopPlugBadge: TextView
+    private lateinit var tvMinMa: TextView
+    private lateinit var tvMaxMa: TextView
+    private lateinit var tvWattLive: TextView
+    private lateinit var tvEstimateHeader: TextView
+    private lateinit var tvEstimateDuration: TextView
+    private lateinit var tvEstimateFinishClock: TextView
+    private lateinit var tvDetailHealth: TextView
+    private lateinit var tvDetailTemp: TextView
+    private lateinit var tvDetailVoltage: TextView
+    private lateinit var tvDetailSourceTech: TextView
 
-    private val telemetryRunnable = object : Runnable {
-        override fun run() {
-            refreshLiveTelemetry()
-            uiHandler.postDelayed(this, 2000L)
+    // Komponen Tombol MP3
+    private lateinit var btnPickMp3Plug: Button
+    private lateinit var btnPickMp3Slow: Button
+    private lateinit var btnPickMp3Low: Button
+    private lateinit var btnPickMp3Full: Button
+
+    private var sessionMinMa: Int = Int.MAX_VALUE
+    private var sessionMaxMa: Int = 0
+    private var lastChargingState: Boolean? = null
+
+    private enum class Mp3Slot { PLUG, SLOW, LOW, FULL }
+    private var pendingMp3Slot: Mp3Slot = Mp3Slot.PLUG
+
+    private val audioPickerLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: Exception) {
+            }
+            val uriStr = uri.toString()
+            when (pendingMp3Slot) {
+                Mp3Slot.PLUG -> prefs.mp3UriPlug = uriStr
+                Mp3Slot.SLOW -> prefs.mp3UriSlow = uriStr
+                Mp3Slot.LOW -> prefs.mp3UriLow = uriStr
+                Mp3Slot.FULL -> prefs.mp3UriFull = uriStr
+            }
+            updateMp3ButtonLabels()
+            Toast.makeText(this, "File audio dipilih", Toast.LENGTH_SHORT).show()
         }
     }
 
     private val notifPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { /* izin diperbarui */ }
+
+    private val telemetryRunnable = object : Runnable {
+        override fun run() {
+            refreshLiveMonitor()
+            uiHandler.postDelayed(this, 1000L)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,36 +102,71 @@ class MainActivity : AppCompatActivity() {
         requestNotificationPermissionIfNeeded()
 
         val tvVersion = findViewById<TextView>(R.id.tvVersion)
-        tvLiveBatteryPct = findViewById(R.id.tvLiveBatteryPct)
-        tvLiveStatusBadge = findViewById(R.id.tvLiveStatusBadge)
-        tvLiveCurrentMa = findViewById(R.id.tvLiveCurrentMa)
-        tvLiveEstimate = findViewById(R.id.tvLiveEstimate)
+        tvTopPlugBadge = findViewById(R.id.tvTopPlugBadge)
 
+        val btnTabMonitor = findViewById<Button>(R.id.btnTabMonitor)
+        val btnTabSettings = findViewById<Button>(R.id.btnTabSettings)
+        val scrollMonitorTab = findViewById<ScrollView>(R.id.scrollMonitorTab)
+        val scrollSettingsTab = findViewById<ScrollView>(R.id.scrollSettingsTab)
+
+        // Monitor Views
+        chargingGaugeView = findViewById(R.id.chargingGaugeView)
+        liveChartView = findViewById(R.id.liveChartView)
+        tvMinMa = findViewById(R.id.tvMinMa)
+        tvMaxMa = findViewById(R.id.tvMaxMa)
+        tvWattLive = findViewById(R.id.tvWattLive)
+        tvEstimateHeader = findViewById(R.id.tvEstimateHeader)
+        tvEstimateDuration = findViewById(R.id.tvEstimateDuration)
+        tvEstimateFinishClock = findViewById(R.id.tvEstimateFinishClock)
+        tvDetailHealth = findViewById(R.id.tvDetailHealth)
+        tvDetailTemp = findViewById(R.id.tvDetailTemp)
+        tvDetailVoltage = findViewById(R.id.tvDetailVoltage)
+        tvDetailSourceTech = findViewById(R.id.tvDetailSourceTech)
+        val tvResetChart = findViewById<TextView>(R.id.tvResetChart)
+
+        // Settings Views
         val switchService = findViewById<MaterialSwitch>(R.id.switchService)
         val switchPlugUnplug = findViewById<MaterialSwitch>(R.id.switchPlugUnplug)
         val switchPopupAlert = findViewById<MaterialSwitch>(R.id.switchPopupAlert)
-        val switchTts = findViewById<MaterialSwitch>(R.id.switchTts)
         val switchBeep = findViewById<MaterialSwitch>(R.id.switchBeep)
 
-        val rgTtsStyle = findViewById<RadioGroup>(R.id.rgTtsStyle)
-        val rbStyleAnime = findViewById<RadioButton>(R.id.rbStyleAnime)
-        val rbStyleNormal = findViewById<RadioButton>(R.id.rbStyleNormal)
-
-        val tvLowLabel = findViewById<TextView>(R.id.tvLowLabel)
-        val seekLow = findViewById<SeekBar>(R.id.seekLowBattery)
-        val tvFullLabel = findViewById<TextView>(R.id.tvFullLabel)
-        val seekFull = findViewById<SeekBar>(R.id.seekFullBattery)
-
-        val etSlowMa = findViewById<EditText>(R.id.etSlowMa)
+        val etLowThreshold = findViewById<EditText>(R.id.etLowThreshold)
+        val etFullThreshold = findViewById<EditText>(R.id.etFullThreshold)
         val etCapacityMah = findViewById<EditText>(R.id.etCapacityMah)
+
+        val rgVoiceMode = findViewById<RadioGroup>(R.id.rgVoiceMode)
+        val rbModeOnlineAi = findViewById<RadioButton>(R.id.rbModeOnlineAi)
+        val rbModeLocalTts = findViewById<RadioButton>(R.id.rbModeLocalTts)
+        val rbModeCustomMp3 = findViewById<RadioButton>(R.id.rbModeCustomMp3)
+        val rbModeOff = findViewById<RadioButton>(R.id.rbModeOff)
+
+        val layoutOnlineAiOptions = findViewById<LinearLayout>(R.id.layoutOnlineAiOptions)
+        val layoutLocalTtsOptions = findViewById<LinearLayout>(R.id.layoutLocalTtsOptions)
+        val layoutCustomMp3Options = findViewById<LinearLayout>(R.id.layoutCustomMp3Options)
+
+        val rgAiProvider = findViewById<RadioGroup>(R.id.rgAiProvider)
+        val rbAiGoogleId = findViewById<RadioButton>(R.id.rbAiGoogleId)
+        val rbAiElevenLabs = findViewById<RadioButton>(R.id.rbAiElevenLabs)
+        val etElevenApiKey = findViewById<EditText>(R.id.etElevenApiKey)
+        val etElevenVoiceId = findViewById<EditText>(R.id.etElevenVoiceId)
+
+        val rgLocalStyle = findViewById<RadioGroup>(R.id.rgLocalStyle)
+        val rbLocalAnime = findViewById<RadioButton>(R.id.rbLocalAnime)
+        val rbLocalNormal = findViewById<RadioButton>(R.id.rbLocalNormal)
+        val btnInstallTtsData = findViewById<Button>(R.id.btnInstallTtsData)
+
+        btnPickMp3Plug = findViewById(R.id.btnPickMp3Plug)
+        btnPickMp3Slow = findViewById(R.id.btnPickMp3Slow)
+        btnPickMp3Low = findViewById(R.id.btnPickMp3Low)
+        btnPickMp3Full = findViewById(R.id.btnPickMp3Full)
+        val switchSpeakAfterMp3 = findViewById<MaterialSwitch>(R.id.switchSpeakAfterMp3)
 
         val tvQuietLabel = findViewById<TextView>(R.id.tvQuietLabel)
         val etQuietStart = findViewById<EditText>(R.id.etQuietStart)
         val etQuietEnd = findViewById<EditText>(R.id.etQuietEnd)
 
         val btnSave = findViewById<Button>(R.id.btnSave)
-        val btnTestAnime = findViewById<Button>(R.id.btnTestAnime)
-        val btnTestNormal = findViewById<Button>(R.id.btnTestNormal)
+        val btnTestVoice = findViewById<Button>(R.id.btnTestVoice)
         val btnOverlayPerm = findViewById<Button>(R.id.btnOverlayPerm)
         val btnBatteryOpt = findViewById<Button>(R.id.btnBatteryOpt)
 
@@ -92,70 +178,141 @@ class MainActivity : AppCompatActivity() {
         }
         tvVersion.text = "Charger Notif v${pkgInfo.versionName}"
 
-        // Muat pengaturan tersimpan
+        // Tab Switching
+        btnTabMonitor.setOnClickListener {
+            scrollMonitorTab.visibility = View.VISIBLE
+            scrollSettingsTab.visibility = View.GONE
+        }
+        btnTabSettings.setOnClickListener {
+            scrollMonitorTab.visibility = View.GONE
+            scrollSettingsTab.visibility = View.VISIBLE
+        }
+
+        tvResetChart.setOnClickListener {
+            sessionMinMa = Int.MAX_VALUE
+            sessionMaxMa = 0
+            liveChartView.clearHistory()
+            refreshLiveMonitor()
+        }
+
+        // Load Saved Settings
         switchService.isChecked = prefs.isServiceEnabled
         switchPlugUnplug.isChecked = prefs.notifyPlugUnplug
         switchPopupAlert.isChecked = prefs.showPopupAlert
-        switchTts.isChecked = prefs.useTts
         switchBeep.isChecked = prefs.useBeep
 
-        if (prefs.ttsStyle == PrefsManager.STYLE_ANIME) {
-            rbStyleAnime.isChecked = true
-        } else {
-            rbStyleNormal.isChecked = true
+        etLowThreshold.setText(prefs.lowBatteryThreshold.toString())
+        etFullThreshold.setText(prefs.fullBatteryThreshold.toString())
+        etCapacityMah.setText(prefs.batteryCapacityMah.toString())
+
+        when (prefs.voiceMode) {
+            PrefsManager.VOICE_MODE_ONLINE_AI -> rbModeOnlineAi.isChecked = true
+            PrefsManager.VOICE_MODE_LOCAL_TTS -> rbModeLocalTts.isChecked = true
+            PrefsManager.VOICE_MODE_CUSTOM_MP3 -> rbModeCustomMp3.isChecked = true
+            else -> rbModeOff.isChecked = true
         }
 
-        seekLow.progress = prefs.lowBatteryThreshold
-        tvLowLabel.text = "Batas Lowbat: ${prefs.lowBatteryThreshold}%"
+        if (prefs.onlineAiProvider == PrefsManager.AI_PROVIDER_ELEVENLABS) {
+            rbAiElevenLabs.isChecked = true
+        } else {
+            rbAiGoogleId.isChecked = true
+        }
+        etElevenApiKey.setText(prefs.elevenLabsApiKey)
+        etElevenVoiceId.setText(prefs.elevenLabsVoiceId)
 
-        seekFull.progress = prefs.fullBatteryThreshold
-        tvFullLabel.text = "Batas Penuh: ${prefs.fullBatteryThreshold}%"
+        if (prefs.localTtsStyle == PrefsManager.STYLE_ANIME) {
+            rbLocalAnime.isChecked = true
+        } else {
+            rbLocalNormal.isChecked = true
+        }
 
-        etSlowMa.setText(prefs.slowChargerThresholdMa.toString())
-        etCapacityMah.setText(prefs.batteryCapacityMah.toString())
+        switchSpeakAfterMp3.isChecked = prefs.speakTelemetryAfterMp3
+        updateMp3ButtonLabels()
+
+        fun updateVoicePanelsVisibility() {
+            layoutOnlineAiOptions.visibility = if (rbModeOnlineAi.isChecked) View.VISIBLE else View.GONE
+            layoutLocalTtsOptions.visibility = if (rbModeLocalTts.isChecked) View.VISIBLE else View.GONE
+            layoutCustomMp3Options.visibility = if (rbModeCustomMp3.isChecked) View.VISIBLE else View.GONE
+        }
+        updateVoicePanelsVisibility()
+
+        rgVoiceMode.setOnCheckedChangeListener { _, _ ->
+            updateVoicePanelsVisibility()
+        }
+
+        // MP3 File Pickers
+        btnPickMp3Plug.setOnClickListener {
+            pendingMp3Slot = Mp3Slot.PLUG
+            audioPickerLauncher.launch(arrayOf("audio/*"))
+        }
+        btnPickMp3Slow.setOnClickListener {
+            pendingMp3Slot = Mp3Slot.SLOW
+            audioPickerLauncher.launch(arrayOf("audio/*"))
+        }
+        btnPickMp3Low.setOnClickListener {
+            pendingMp3Slot = Mp3Slot.LOW
+            audioPickerLauncher.launch(arrayOf("audio/*"))
+        }
+        btnPickMp3Full.setOnClickListener {
+            pendingMp3Slot = Mp3Slot.FULL
+            audioPickerLauncher.launch(arrayOf("audio/*"))
+        }
+
+        btnInstallTtsData.setOnClickListener {
+            try {
+                val installIntent = Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)
+                startActivity(installIntent)
+            } catch (_: Exception) {
+                try {
+                    startActivity(Intent("com.android.settings.TTS_SETTINGS"))
+                } catch (_: Exception) {
+                    Toast.makeText(this, "Buka Setelan > Text-to-Speech di HP", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
 
         tvQuietLabel.text = "Jam Tenang: ${formatHour(prefs.quietStartHour)} - ${formatHour(prefs.quietEndHour)}"
         etQuietStart.setText(prefs.quietStartHour.toString())
         etQuietEnd.setText(prefs.quietEndHour.toString())
 
-        seekLow.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                val clamped = progress.coerceIn(5, 50)
-                tvLowLabel.text = "Batas Lowbat: $clamped%"
-            }
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-            override fun onStopTrackingTouch(sb: SeekBar?) {}
-        })
-
-        seekFull.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                val clamped = progress.coerceIn(50, 100)
-                tvFullLabel.text = "Batas Penuh: $clamped%"
-            }
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-            override fun onStopTrackingTouch(sb: SeekBar?) {}
-        })
-
         btnSave.setOnClickListener {
+            val lowVal = etLowThreshold.text.toString().toIntOrNull()?.coerceIn(1, 99) ?: prefs.lowBatteryThreshold
+            val fullVal = etFullThreshold.text.toString().toIntOrNull()?.coerceIn(10, 100) ?: prefs.fullBatteryThreshold
+            val capVal = etCapacityMah.text.toString().toIntOrNull()?.coerceIn(500, 20000) ?: prefs.batteryCapacityMah
             val startHour = etQuietStart.text.toString().toIntOrNull()?.coerceIn(0, 23) ?: prefs.quietStartHour
             val endHour = etQuietEnd.text.toString().toIntOrNull()?.coerceIn(0, 23) ?: prefs.quietEndHour
-            val slowMa = etSlowMa.text.toString().toIntOrNull()?.coerceIn(200, 5000) ?: prefs.slowChargerThresholdMa
-            val capMah = etCapacityMah.text.toString().toIntOrNull()?.coerceIn(1000, 15000) ?: prefs.batteryCapacityMah
 
             prefs.isServiceEnabled = switchService.isChecked
             prefs.notifyPlugUnplug = switchPlugUnplug.isChecked
             prefs.showPopupAlert = switchPopupAlert.isChecked
-            prefs.useTts = switchTts.isChecked
             prefs.useBeep = switchBeep.isChecked
-            prefs.ttsStyle = if (rgTtsStyle.checkedRadioButtonId == R.id.rbStyleAnime) {
+
+            prefs.lowBatteryThreshold = lowVal
+            prefs.fullBatteryThreshold = fullVal
+            prefs.batteryCapacityMah = capVal
+
+            prefs.voiceMode = when {
+                rbModeOnlineAi.isChecked -> PrefsManager.VOICE_MODE_ONLINE_AI
+                rbModeLocalTts.isChecked -> PrefsManager.VOICE_MODE_LOCAL_TTS
+                rbModeCustomMp3.isChecked -> PrefsManager.VOICE_MODE_CUSTOM_MP3
+                else -> PrefsManager.VOICE_MODE_OFF
+            }
+
+            prefs.onlineAiProvider = if (rbAiElevenLabs.isChecked) {
+                PrefsManager.AI_PROVIDER_ELEVENLABS
+            } else {
+                PrefsManager.AI_PROVIDER_GOOGLE_ID
+            }
+            prefs.elevenLabsApiKey = etElevenApiKey.text.toString()
+            prefs.elevenLabsVoiceId = etElevenVoiceId.text.toString()
+
+            prefs.localTtsStyle = if (rbLocalAnime.isChecked) {
                 PrefsManager.STYLE_ANIME
             } else {
                 PrefsManager.STYLE_NORMAL
             }
-            prefs.lowBatteryThreshold = seekLow.progress.coerceIn(5, 50)
-            prefs.fullBatteryThreshold = seekFull.progress.coerceIn(50, 100)
-            prefs.slowChargerThresholdMa = slowMa
-            prefs.batteryCapacityMah = capMah
+
+            prefs.speakTelemetryAfterMp3 = switchSpeakAfterMp3.isChecked
             prefs.quietStartHour = startHour
             prefs.quietEndHour = endHour
 
@@ -168,20 +325,34 @@ class MainActivity : AppCompatActivity() {
                 stopService(svcIntent)
             }
 
-            refreshLiveTelemetry()
             Toast.makeText(this, "Pengaturan disimpan & diterapkan", Toast.LENGTH_SHORT).show()
         }
 
-        btnTestAnime.setOnClickListener {
-            val testIntent = Intent(this, BatteryMonitorService::class.java).apply {
-                action = BatteryMonitorService.ACTION_TEST_ANIME
+        btnTestVoice.setOnClickListener {
+            // Simpan pilihan mode suara sementara agar langsung dites saat tombol diklik
+            prefs.voiceMode = when {
+                rbModeOnlineAi.isChecked -> PrefsManager.VOICE_MODE_ONLINE_AI
+                rbModeLocalTts.isChecked -> PrefsManager.VOICE_MODE_LOCAL_TTS
+                rbModeCustomMp3.isChecked -> PrefsManager.VOICE_MODE_CUSTOM_MP3
+                else -> PrefsManager.VOICE_MODE_OFF
             }
-            ContextCompat.startForegroundService(this, testIntent)
-        }
+            prefs.onlineAiProvider = if (rbAiElevenLabs.isChecked) {
+                PrefsManager.AI_PROVIDER_ELEVENLABS
+            } else {
+                PrefsManager.AI_PROVIDER_GOOGLE_ID
+            }
+            prefs.elevenLabsApiKey = etElevenApiKey.text.toString()
+            prefs.elevenLabsVoiceId = etElevenVoiceId.text.toString()
+            prefs.localTtsStyle = if (rbLocalAnime.isChecked) {
+                PrefsManager.STYLE_ANIME
+            } else {
+                PrefsManager.STYLE_NORMAL
+            }
+            prefs.speakTelemetryAfterMp3 = switchSpeakAfterMp3.isChecked
+            prefs.useBeep = switchBeep.isChecked
 
-        btnTestNormal.setOnClickListener {
             val testIntent = Intent(this, BatteryMonitorService::class.java).apply {
-                action = BatteryMonitorService.ACTION_TEST_NORMAL
+                action = BatteryMonitorService.ACTION_TEST_VOICE
             }
             ContextCompat.startForegroundService(this, testIntent)
         }
@@ -220,25 +391,74 @@ class MainActivity : AppCompatActivity() {
         uiHandler.removeCallbacks(telemetryRunnable)
     }
 
-    private fun refreshLiveTelemetry() {
-        val telemetry = BatteryTelemetryHelper.readTelemetry(this, prefs)
-        tvLiveBatteryPct.text = "${telemetry.percentage}%"
+    private fun refreshLiveMonitor() {
+        val t = BatteryTelemetryHelper.readTelemetry(this, prefs)
 
-        if (telemetry.isCharging) {
-            if (telemetry.isSlowCharger) {
-                tvLiveStatusBadge.text = "CHARGER LEMOT"
-                tvLiveStatusBadge.setTextColor(Color.parseColor("#F87171"))
-            } else {
-                tvLiveStatusBadge.text = "MENGISI DAYA"
-                tvLiveStatusBadge.setTextColor(Color.parseColor("#4ADE80"))
-            }
-            tvLiveCurrentMa.text = "Arus Masuk: ${telemetry.currentMa} mA (Batas Normal: ${prefs.slowChargerThresholdMa} mA)"
-            tvLiveEstimate.text = "Target ${prefs.fullBatteryThreshold}%: ${telemetry.durationText} • Selesai jam ${telemetry.finishTimeFormatted}"
+        if (lastChargingState != null && lastChargingState != t.isCharging) {
+            sessionMinMa = Int.MAX_VALUE
+            sessionMaxMa = 0
+            liveChartView.clearHistory()
+        }
+        lastChargingState = t.isCharging
+
+        if (t.absCurrentMa > 0) {
+            if (t.absCurrentMa < sessionMinMa) sessionMinMa = t.absCurrentMa
+            if (t.absCurrentMa > sessionMaxMa) sessionMaxMa = t.absCurrentMa
+        }
+
+        chargingGaugeView.updateTelemetry(t.percentage, t.signedCurrentMa, t.speedTier)
+        liveChartView.addSample(t.absCurrentMa, t.speedTier)
+
+        tvTopPlugBadge.text = t.speedLabel
+        val badgeColor = when (t.speedTier) {
+            ChargeSpeedTier.FAST_CHARGING -> "#22C55E"
+            ChargeSpeedTier.NORMAL_CHARGING -> "#38BDF8"
+            ChargeSpeedTier.SLOW_CHARGING -> "#F97316"
+            ChargeSpeedTier.DISCHARGING -> "#94A3B8"
+        }
+        tvTopPlugBadge.setTextColor(Color.parseColor(badgeColor))
+
+        val minDisplay = if (sessionMinMa == Int.MAX_VALUE) 0 else sessionMinMa
+        tvMinMa.text = "Min: $minDisplay mA"
+        tvMaxMa.text = "Max: $sessionMaxMa mA"
+        tvWattLive.text = String.format(Locale.US, "%.1f W", t.powerWatt)
+
+        if (t.isCharging) {
+            tvEstimateHeader.text = "ESTIMASI PENUH (${prefs.fullBatteryThreshold}%)"
+            tvEstimateDuration.text = t.durationText
+            tvEstimateFinishClock.text = "Perkiraan selesai pukul ${t.finishTimeFormatted}"
         } else {
-            tvLiveStatusBadge.text = "TIDAK DICAS"
-            tvLiveStatusBadge.setTextColor(Color.parseColor("#38BDF8"))
-            tvLiveCurrentMa.text = "Arus Keluar/Standby: ${telemetry.currentMa} mA"
-            tvLiveEstimate.text = "Hubungkan charger untuk melihat estimasi selesai"
+            tvEstimateHeader.text = "ESTIMASI SISA PEMAKAIAN"
+            tvEstimateDuration.text = t.durationText
+            tvEstimateFinishClock.text = "Perkiraan habis pukul ${t.finishTimeFormatted}"
+        }
+
+        tvDetailHealth.text = t.healthText
+        tvDetailTemp.text = String.format(Locale.US, "%.1f °C", t.temperatureCelsius)
+        tvDetailVoltage.text = String.format(Locale.US, "%.3f V", t.voltageVolt)
+        tvDetailSourceTech.text = "${t.plugSourceText} • ${t.technology}"
+    }
+
+    private fun updateMp3ButtonLabels() {
+        btnPickMp3Plug.text = "1. MP3 Colok Charger: ${resolveFileName(prefs.mp3UriPlug)}"
+        btnPickMp3Slow.text = "2. MP3 Cas Lambat: ${resolveFileName(prefs.mp3UriSlow)}"
+        btnPickMp3Low.text = "3. MP3 Baterai Lowbat: ${resolveFileName(prefs.mp3UriLow)}"
+        btnPickMp3Full.text = "4. MP3 Baterai Full: ${resolveFileName(prefs.mp3UriFull)}"
+    }
+
+    private fun resolveFileName(uriString: String): String {
+        if (uriString.isBlank()) return "Belum dipilih"
+        return try {
+            val uri = Uri.parse(uriString)
+            contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+                val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (cursor.moveToFirst() && nameIdx >= 0) {
+                    return cursor.getString(nameIdx)
+                }
+            }
+            uri.lastPathSegment ?: "File terpilih"
+        } catch (_: Exception) {
+            "File terpilih"
         }
     }
 
@@ -252,5 +472,5 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun formatHour(hour: Int): String = String.format("%02d:00", hour)
+    private fun formatHour(hour: Int): String = String.format(Locale.US, "%02d:00", hour)
 }
