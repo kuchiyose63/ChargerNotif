@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 6,
+    "versionName": "1.0.5",
+    "date": "2026-12-03",
+    "notes": "Delete \u200bsettings.gradle.kts"
+  },
+  {
     "versionCode": 5,
     "versionName": "1.0.4",
     "date": "2026-12-03",
