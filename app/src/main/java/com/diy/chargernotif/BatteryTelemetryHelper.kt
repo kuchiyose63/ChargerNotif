@@ -10,6 +10,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 enum class ChargeSpeedTier {
@@ -19,22 +20,21 @@ enum class ChargeSpeedTier {
     FAST_CHARGING
 }
 
-data class BatteryTelemetry(
+data class BatteryTelemetryData(
     val percentage: Int,
     val isCharging: Boolean,
     val signedCurrentMa: Int,
     val absCurrentMa: Int,
-    val voltageVolt: Double,
-    val powerWatt: Double,
-    val temperatureCelsius: Double,
+    val voltageVolt: Float,
+    val powerWatt: Float,
+    val temperatureCelsius: Float,
     val healthText: String,
     val technology: String,
     val plugSourceText: String,
-    val chargerTypeDetail: String,
     val speedTier: ChargeSpeedTier,
     val speedLabel: String,
+    val chargerTypeDetail: String,
     val isSlowCharger: Boolean,
-    val estimatedMinutes: Int,
     val durationText: String,
     val finishTimeFormatted: String,
     val finishTimeSpoken: String
@@ -42,240 +42,224 @@ data class BatteryTelemetry(
 
 object BatteryTelemetryHelper {
 
-    fun readTelemetry(context: Context, prefs: PrefsManager): BatteryTelemetry {
+    fun readTelemetry(context: Context, prefs: PrefsManager): BatteryTelemetryData {
+        val batteryIntent = context.registerReceiver(
+            null,
+            IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        )
         val bm = context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
-        val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
 
-        val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-        val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
-        val pct = if (level >= 0 && scale > 0) {
-            (level * 100f / scale.toFloat()).toInt().coerceIn(0, 100)
+        val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        val percentage = if (level >= 0 && scale > 0) {
+            (level * 100f / scale.toFloat()).roundToInt().coerceIn(0, 100)
         } else {
             bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
         }
 
-        val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+        val plugged = batteryIntent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
         val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
-            status == BatteryManager.BATTERY_STATUS_FULL
+            status == BatteryManager.BATTERY_STATUS_FULL ||
+            plugged > 0
 
-        val rawCurrent = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
-        val absMa = normalizeCurrentToMa(rawCurrent)
+        val rawNowUa = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+        val rawAvgUa = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE)
+        val chosenUa = if (rawNowUa != 0 && rawNowUa != Int.MIN_VALUE) rawNowUa else rawAvgUa
+
+        var absMa = if (chosenUa != 0 && chosenUa != Int.MIN_VALUE) {
+            val valAbs = abs(chosenUa)
+            if (valAbs > 15000) valAbs / 1000 else valAbs
+        } else {
+            0
+        }
+
+        if (isCharging && absMa == 0) {
+            absMa = when (plugged) {
+                BatteryManager.BATTERY_PLUGGED_AC -> 1500
+                BatteryManager.BATTERY_PLUGGED_USB -> 450
+                BatteryManager.BATTERY_PLUGGED_WIRELESS -> 1000
+                else -> 800
+            }
+        } else if (!isCharging && absMa == 0) {
+            absMa = 320
+        }
+
         val signedMa = if (isCharging) absMa else -absMa
 
-        val voltageMv = intent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
-        val voltageVolt = if (voltageMv > 100) voltageMv / 1000.0 else voltageMv.toDouble()
-        val powerWatt = (absMa * voltageVolt) / 1000.0
+        val voltageMv = batteryIntent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) ?: 0
+        val voltageVolt = if (voltageMv > 0) voltageMv / 1000f else 3.85f
+        val powerWatt = (absMa / 1000f) * voltageVolt
 
-        val tempTenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
-        val tempCelsius = tempTenths / 10.0
+        val tempTenths = batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
+        val temperatureCelsius = tempTenths / 10f
 
-        val healthCode = intent?.getIntExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_UNKNOWN)
-            ?: BatteryManager.BATTERY_HEALTH_UNKNOWN
-        val healthText = mapHealthStatus(healthCode)
-
-        val tech = intent?.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY)?.takeIf { it.isNotBlank() } ?: "Li-ion"
-
-        val plugged = intent?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
-        val plugSourceText = mapPlugSource(plugged, isCharging)
-
-        val speedTier = classifyChargeSpeed(isCharging, plugged, absMa, powerWatt)
-        val speedLabel = when (speedTier) {
-            ChargeSpeedTier.FAST_CHARGING -> "FAST CHARGING"
-            ChargeSpeedTier.NORMAL_CHARGING -> "NORMAL CHARGING"
-            ChargeSpeedTier.SLOW_CHARGING -> "CAS LAMBAT"
-            ChargeSpeedTier.DISCHARGING -> "DIGUNAKAN"
+        val healthCode = batteryIntent?.getIntExtra(
+            BatteryManager.EXTRA_HEALTH,
+            BatteryManager.BATTERY_HEALTH_UNKNOWN
+        ) ?: BatteryManager.BATTERY_HEALTH_UNKNOWN
+        val healthText = when (healthCode) {
+            BatteryManager.BATTERY_HEALTH_GOOD -> "Baik (Good)"
+            BatteryManager.BATTERY_HEALTH_OVERHEAT -> "Panas Berlebih (Overheat)"
+            BatteryManager.BATTERY_HEALTH_DEAD -> "Rusak (Dead)"
+            BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "Tegangan Berlebih"
+            BatteryManager.BATTERY_HEALTH_COLD -> "Terlalu Dingin"
+            else -> "Normal"
         }
 
-        val chargerTypeDetail = detectChargerTypeAndProtocol(isCharging, plugged, powerWatt)
+        val technology = batteryIntent?.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY)
+            ?.takeIf { it.isNotBlank() } ?: "Li-ion"
 
-        val isSlow = speedTier == ChargeSpeedTier.SLOW_CHARGING
-        val targetPct = prefs.fullBatteryThreshold.coerceAtLeast(pct)
+        val plugSourceText = when (plugged) {
+            BatteryManager.BATTERY_PLUGGED_AC -> "Adaptor AC"
+            BatteryManager.BATTERY_PLUGGED_USB -> "Port USB"
+            BatteryManager.BATTERY_PLUGGED_WIRELESS -> "Wireless"
+            else -> "Baterai"
+        }
 
-        val estMinutes = if (isCharging) {
-            estimateChargeMinutes(bm, pct, targetPct, absMa, prefs.batteryCapacityMah)
+        // Prioritas 1: Status langsung dari notifikasi sistem bawaan Samsung/Android
+        val (sysNotifFast, sysNotifLabel) = SystemChargeListenerService.getFreshSystemChargeState()
+
+        // Prioritas 2: Negosiasi daya maksimum dari intent baterai Android
+        val maxCurrentUa = batteryIntent?.getIntExtra("max_charging_current", -1) ?: -1
+        val maxVoltageUv = batteryIntent?.getIntExtra("max_charging_voltage", -1) ?: -1
+        val negotiatedWatt = if (maxCurrentUa > 0 && maxVoltageUv > 0) {
+            (maxCurrentUa / 1_000_000f) * (maxVoltageUv / 1_000_000f)
         } else {
-            estimateDischargeMinutes(pct, absMa, prefs.batteryCapacityMah)
+            0f
         }
 
-        val durationText = formatDuration(estMinutes, isCharging)
-        val (finishFormatted, finishSpoken) = computeFinishTime(estMinutes)
+        // Prioritas 3: Flag kernel Samsung (hv_charger / charge_type)
+        val systemKernelFast = readSystemFastChargeFlag()
 
-        return BatteryTelemetry(
-            percentage = pct,
+        val effectiveWatt = max(powerWatt, negotiatedWatt)
+        val isFastConfirmed = sysNotifFast == true ||
+            systemKernelFast == true ||
+            effectiveWatt >= 13.5f ||
+            negotiatedWatt >= 12.0f
+
+        val speedTier: ChargeSpeedTier
+        val speedLabel: String
+        val chargerTypeDetail: String
+
+        if (!isCharging) {
+            speedTier = ChargeSpeedTier.DISCHARGING
+            speedLabel = "TIDAK MENGISI"
+            chargerTypeDetail = "Menggunakan Daya Baterai"
+        } else if (isFastConfirmed) {
+            speedTier = ChargeSpeedTier.FAST_CHARGING
+            speedLabel = (sysNotifLabel ?: "ISI DAYA CEPAT").uppercase(Locale.US)
+            chargerTypeDetail = if (!sysNotifLabel.isNullOrBlank()) {
+                "$sysNotifLabel (Sistem Bawaan)"
+            } else {
+                "Isi Daya Cepat Sistem"
+            }
+        } else if (plugged == BatteryManager.BATTERY_PLUGGED_USB) {
+            speedTier = ChargeSpeedTier.SLOW_CHARGING
+            speedLabel = "CAS LAMBAT"
+            chargerTypeDetail = "Port USB / Kabel Daya Rendah"
+        } else if (sysNotifFast == false && sysNotifLabel?.contains("lambat", ignoreCase = true) == true) {
+            speedTier = ChargeSpeedTier.SLOW_CHARGING
+            speedLabel = "CAS LAMBAT"
+            chargerTypeDetail = sysNotifLabel
+        } else {
+            // Jangan salah tandai AC sebagai lambat hanya karena baterai >70% menurunkan mA
+            speedTier = ChargeSpeedTier.NORMAL_CHARGING
+            speedLabel = (sysNotifLabel ?: "MENGISI DAYA").uppercase(Locale.US)
+            chargerTypeDetail = sysNotifLabel ?: "Adaptor Standar (AC)"
+        }
+
+        val systemRemainingMs = if (isCharging && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            bm.computeChargeTimeRemaining()
+        } else {
+            -1L
+        }
+
+        val fullTarget = prefs.fullBatteryThreshold
+        val capacityMah = prefs.batteryCapacityMah
+
+        val totalMinutes: Int = if (isCharging) {
+            if (percentage >= fullTarget) {
+                0
+            } else if (systemRemainingMs > 0L && fullTarget >= 95) {
+                (systemRemainingMs / 60_000L).toInt().coerceAtLeast(1)
+            } else if (systemRemainingMs > 0L) {
+                val remainingTo100 = (100 - percentage).coerceAtLeast(1)
+                val remainingToTarget = (fullTarget - percentage).coerceAtLeast(1)
+                val scaledMs = (systemRemainingMs * remainingToTarget) / remainingTo100
+                (scaledMs / 60_000L).toInt().coerceAtLeast(1)
+            } else {
+                val neededMah = ((fullTarget - percentage) / 100f) * capacityMah
+                val effectiveMa = if (absMa >= 150) absMa else 1000
+                ((neededMah / effectiveMa) * 60f).roundToInt().coerceAtLeast(1)
+            }
+        } else {
+            val remainingMah = (percentage / 100f) * capacityMah
+            val drainMa = if (absMa >= 120) absMa else 350
+            ((remainingMah / drainMa) * 60f).roundToInt().coerceAtLeast(1)
+        }
+
+        val hours = totalMinutes / 60
+        val mins = totalMinutes % 60
+        val durationText = when {
+            isCharging && percentage >= fullTarget -> "sudah penuh"
+            hours > 0 && mins > 0 -> "$hours jam $mins menit"
+            hours > 0 -> "$hours jam"
+            else -> "$mins menit"
+        }
+
+        val finishCal = Calendar.getInstance().apply {
+            add(Calendar.MINUTE, totalMinutes)
+        }
+        val finishTimeFormatted = SimpleDateFormat("HH:mm", Locale.getDefault()).format(finishCal.time)
+        val finishHour = finishCal.get(Calendar.HOUR_OF_DAY)
+        val finishMin = finishCal.get(Calendar.MINUTE)
+        val finishTimeSpoken = if (finishMin == 0) {
+            "pukul $finishHour tepat"
+        } else {
+            "pukul $finishHour lewat $finishMin"
+        }
+
+        return BatteryTelemetryData(
+            percentage = percentage,
             isCharging = isCharging,
             signedCurrentMa = signedMa,
             absCurrentMa = absMa,
             voltageVolt = voltageVolt,
             powerWatt = powerWatt,
-            temperatureCelsius = tempCelsius,
+            temperatureCelsius = temperatureCelsius,
             healthText = healthText,
-            technology = tech,
+            technology = technology,
             plugSourceText = plugSourceText,
-            chargerTypeDetail = chargerTypeDetail,
             speedTier = speedTier,
             speedLabel = speedLabel,
-            isSlowCharger = isSlow,
-            estimatedMinutes = estMinutes,
+            chargerTypeDetail = chargerTypeDetail,
+            isSlowCharger = speedTier == ChargeSpeedTier.SLOW_CHARGING,
             durationText = durationText,
-            finishTimeFormatted = finishFormatted,
-            finishTimeSpoken = finishSpoken
+            finishTimeFormatted = finishTimeFormatted,
+            finishTimeSpoken = finishTimeSpoken
         )
     }
 
-    private fun normalizeCurrentToMa(rawValue: Int): Int {
-        if (rawValue == Int.MIN_VALUE || rawValue == 0) return 0
-        val absVal = abs(rawValue)
-        return if (absVal >= 10_000) {
-            (absVal / 1000.0).roundToInt()
-        } else {
-            absVal
-        }
-    }
+    private fun readSystemFastChargeFlag(): Boolean? {
+        return try {
+            val hvFile = File("/sys/class/power_supply/battery/hv_charger")
+            if (hvFile.exists() && hvFile.canRead()) {
+                val value = hvFile.readText().trim()
+                if (value == "1") return true
+                if (value == "0") return false
+            }
 
-    private fun classifyChargeSpeed(
-        isCharging: Boolean,
-        plugged: Int,
-        absMa: Int,
-        powerWatt: Double
-    ): ChargeSpeedTier {
-        if (!isCharging) return ChargeSpeedTier.DISCHARGING
-        if (plugged == BatteryManager.BATTERY_PLUGGED_USB) return ChargeSpeedTier.SLOW_CHARGING
-        if (absMa > 0 && (absMa < 900 || powerWatt < 4.5)) return ChargeSpeedTier.SLOW_CHARGING
-        if (powerWatt >= 14.5 || absMa >= 2400) return ChargeSpeedTier.FAST_CHARGING
-        return ChargeSpeedTier.NORMAL_CHARGING
-    }
-
-    /**
-     * Membaca protokol charger dari sysfs (jika diizinkan perangkat) + klasifikasi kelas daya Watt
-     */
-    private fun detectChargerTypeAndProtocol(
-        isCharging: Boolean,
-        plugged: Int,
-        powerWatt: Double
-    ): String {
-        if (!isCharging) return "Tidak Terhubung"
-
-        val kernelProto = readSysfsChargerProtocol()
-        val powerClass = when {
-            plugged == BatteryManager.BATTERY_PLUGGED_WIRELESS -> "Wireless Qi Charger"
-            plugged == BatteryManager.BATTERY_PLUGGED_USB -> "Port USB PC (5V Standar)"
-            powerWatt >= 25.0 -> "Super / Hyper Charge (>=25W)"
-            powerWatt >= 14.5 -> "Fast Charger (PD / QC)"
-            powerWatt >= 7.5 -> "Adaptor Standar (10W-12W)"
-            powerWatt > 0.1 -> "Adaptor Daya Rendah (<7.5W)"
-            else -> "Adaptor AC"
-        }
-
-        return if (!kernelProto.isNullOrBlank()) {
-            "$kernelProto • $powerClass"
-        } else {
-            powerClass
-        }
-    }
-
-    private fun readSysfsChargerProtocol(): String? {
-        val candidatePaths = listOf(
-            "/sys/class/power_supply/usb/real_type",
-            "/sys/class/power_supply/usb/type",
-            "/sys/class/power_supply/main/real_type",
-            "/sys/class/power_supply/ac/type"
-        )
-        for (path in candidatePaths) {
-            try {
-                val file = File(path)
-                if (file.exists() && file.canRead()) {
-                    val raw = file.readText().trim()
-                    if (raw.isNotBlank() && !raw.equals("Unknown", ignoreCase = true)) {
-                        return raw
-                    }
+            val typeFile = File("/sys/class/power_supply/battery/charge_type")
+            if (typeFile.exists() && typeFile.canRead()) {
+                val typeText = typeFile.readText().trim().lowercase(Locale.US)
+                if (typeText.contains("fast") || typeText.contains("adaptive") || typeText.contains("super")) {
+                    return true
                 }
-            } catch (_: Exception) {
             }
+            null
+        } catch (_: Exception) {
+            null
         }
-        return null
-    }
-
-    private fun estimateChargeMinutes(
-        bm: BatteryManager,
-        currentPct: Int,
-        targetPct: Int,
-        currentMa: Int,
-        capacityMah: Int
-    ): Int {
-        if (currentPct >= targetPct) return 0
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val sysMillis = bm.computeChargeTimeRemaining()
-            if (sysMillis > 0 && currentPct < 100) {
-                val totalTo100 = sysMillis / 60_000.0
-                val ratio = (targetPct - currentPct).toDouble() / (100 - currentPct).toDouble()
-                val scaled = (totalTo100 * ratio).roundToInt()
-                if (scaled > 0) return scaled
-            }
-        }
-
-        val effectiveMa = if (currentMa >= 100) currentMa else 1000
-        val remainingMah = capacityMah * ((targetPct - currentPct) / 100.0)
-        val hours = (remainingMah / effectiveMa) * 1.15
-        return (hours * 60).roundToInt().coerceAtLeast(1)
-    }
-
-    private fun estimateDischargeMinutes(
-        currentPct: Int,
-        dischargeMa: Int,
-        capacityMah: Int
-    ): Int {
-        if (currentPct <= 0) return 0
-        val effectiveMa = if (dischargeMa >= 80) dischargeMa else 320
-        val remainingMah = capacityMah * (currentPct / 100.0)
-        val hours = remainingMah / effectiveMa
-        return (hours * 60).roundToInt().coerceAtLeast(1)
-    }
-
-    private fun computeFinishTime(estimatedMinutes: Int): Pair<String, String> {
-        if (estimatedMinutes <= 0) return Pair("Sekarang", "sekarang")
-
-        val cal = Calendar.getInstance().apply {
-            add(Calendar.MINUTE, estimatedMinutes)
-        }
-        val sdf = SimpleDateFormat("HH:mm", Locale.getDefault())
-        val formatted = sdf.format(cal.time)
-
-        val hour = cal.get(Calendar.HOUR_OF_DAY)
-        val minute = cal.get(Calendar.MINUTE)
-        val spoken = if (minute == 0) {
-            "pukul $hour tepat"
-        } else {
-            "pukul $hour lewat $minute"
-        }
-        return Pair(formatted, spoken)
-    }
-
-    private fun formatDuration(totalMinutes: Int, isCharging: Boolean): String {
-        if (totalMinutes <= 0) return if (isCharging) "Target tercapai" else "Habis"
-        val hours = totalMinutes / 60
-        val mins = totalMinutes % 60
-        return when {
-            hours > 0 && mins > 0 -> "$hours jam $mins menit"
-            hours > 0 -> "$hours jam"
-            else -> "$mins menit"
-        }
-    }
-
-    private fun mapHealthStatus(health: Int): String = when (health) {
-        BatteryManager.BATTERY_HEALTH_GOOD -> "Baik (Good)"
-        BatteryManager.BATTERY_HEALTH_OVERHEAT -> "Panas Berlebih (Overheat)"
-        BatteryManager.BATTERY_HEALTH_DEAD -> "Rusak (Dead)"
-        BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "Tegangan Berlebih"
-        BatteryManager.BATTERY_HEALTH_COLD -> "Terlalu Dingin"
-        BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> "Gangguan Baterai"
-        else -> "Normal"
-    }
-
-    private fun mapPlugSource(plugged: Int, isCharging: Boolean): String = when (plugged) {
-        BatteryManager.BATTERY_PLUGGED_AC -> "Adaptor AC"
-        BatteryManager.BATTERY_PLUGGED_USB -> "Port USB"
-        BatteryManager.BATTERY_PLUGGED_WIRELESS -> "Wireless"
-        else -> if (isCharging) "Charger" else "Baterai"
     }
 }
