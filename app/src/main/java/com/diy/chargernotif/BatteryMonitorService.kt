@@ -26,6 +26,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
 import java.util.Locale
+import kotlin.math.roundToInt
 
 class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
 
@@ -42,7 +43,6 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
     private var savedAlarmVolume: Int? = null
     private var lastNotifUpdateMs: Long = 0L
 
-    // State pengulangan suara sampai tombol Tutup ditekan
     private var isVoiceLoopActive = false
     private var repeatCount = 0
     private var activeLoopEvent: AlertEvent? = null
@@ -93,7 +93,6 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                     val telemetry = BatteryTelemetryHelper.readTelemetry(this@BatteryMonitorService, prefs)
                     val pct = telemetry.percentage
 
-                    // Jangan bunyikan notif dicabut jika baterai sudah mencapai target penuh
                     if (pct >= prefs.fullBatteryThreshold) {
                         stopVoiceLoop()
                         cancelAlertNotification()
@@ -416,19 +415,18 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         return isSilentOrVibrate || isDndActive
     }
 
-    private fun boostAlarmVolumeTemporarily() {
+    private fun applyOverrideAlarmVolume() {
         if (!prefs.overrideSilentDnd) return
         try {
             val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
             val current = audioManager.getStreamVolume(AudioManager.STREAM_ALARM)
             val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM)
-            val target = (max * 0.85f).toInt().coerceAtLeast(1)
-            if (current < target) {
-                if (savedAlarmVolume == null) {
-                    savedAlarmVolume = current
-                }
-                audioManager.setStreamVolume(AudioManager.STREAM_ALARM, target, 0)
+            val ratio = prefs.overrideVolumePercent.coerceIn(10, 100) / 100f
+            val target = (max * ratio).roundToInt().coerceIn(1, max)
+            if (savedAlarmVolume == null) {
+                savedAlarmVolume = current
             }
+            audioManager.setStreamVolume(AudioManager.STREAM_ALARM, target, 0)
         } catch (_: Exception) {
         }
     }
@@ -458,7 +456,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         activeLoopFullText = fullSpokenText
         activeLoopTelemetryText = telemetryOnlySpoken
 
-        boostAlarmVolumeTemporarily()
+        applyOverrideAlarmVolume()
         playSingleVoiceCycle(event, fullSpokenText, telemetryOnlySpoken)
     }
 
