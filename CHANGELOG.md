@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.28] (Code: 29) - 2026-12-03
+- Create activity_alert_popup.xml
+
 ## [1.0.27] (Code: 28) - 2026-12-03
 - Create BatteryTelemetryHelper.kt
 

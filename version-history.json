@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 29,
+    "versionName": "1.0.28",
+    "date": "2026-12-03",
+    "notes": "Create activity_alert_popup.xml"
+  },
+  {
     "versionCode": 28,
     "versionName": "1.0.27",
     "date": "2026-12-03",
