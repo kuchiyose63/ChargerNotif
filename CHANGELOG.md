@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.41] (Code: 42) - 2026-12-03
+- Update activity_main.xml
+
 ## [1.0.40] (Code: 41) - 2026-12-03
 - Update AndroidManifest.xml
 
