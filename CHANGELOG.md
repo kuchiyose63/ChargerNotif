@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.82] (Code: 83) - 2026-12-03
+- Update BatteryMonitorService.kt
+
 ## [1.0.81] (Code: 82) - 2026-12-03
 - Update PrefsManager.kt
 
