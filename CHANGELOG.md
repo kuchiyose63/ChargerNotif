@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.10] (Code: 11) - 2026-12-03
+- Create ​app/src/main/res/drawable/ic_battery_bolt.xml
+
 ## [1.0.9] (Code: 10) - 2026-12-03
 - Create app/src/main/res/values/themes.xml
 
