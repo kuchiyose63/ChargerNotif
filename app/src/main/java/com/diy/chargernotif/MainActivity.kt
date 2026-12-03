@@ -29,6 +29,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.slider.Slider
 import java.io.File
 import java.util.Locale
 
@@ -165,6 +166,9 @@ class MainActivity : AppCompatActivity() {
         val switchService = findViewById<MaterialSwitch>(R.id.switchService)
         val switchPlugUnplug = findViewById<MaterialSwitch>(R.id.switchPlugUnplug)
         val switchOverrideSilentDnd = findViewById<MaterialSwitch>(R.id.switchOverrideSilentDnd)
+        val layoutOverrideVolume = findViewById<LinearLayout>(R.id.layoutOverrideVolume)
+        val tvOverrideVolumeLabel = findViewById<TextView>(R.id.tvOverrideVolumeLabel)
+        val sliderOverrideVolume = findViewById<Slider>(R.id.sliderOverrideVolume)
         val switchPopupAlert = findViewById<MaterialSwitch>(R.id.switchPopupAlert)
         val switchBeep = findViewById<MaterialSwitch>(R.id.switchBeep)
 
@@ -282,7 +286,12 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Daftar aplikasi diperbarui", Toast.LENGTH_SHORT).show()
         }
 
+        sliderOverrideVolume.addOnChangeListener { _, value, _ ->
+            tvOverrideVolumeLabel.text = "Volume Paksa Override: ${value.toInt()}%"
+        }
+
         switchOverrideSilentDnd.setOnCheckedChangeListener { _, isChecked ->
+            layoutOverrideVolume.visibility = if (isChecked) View.VISIBLE else View.GONE
             if (isChecked && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 val nm = getSystemService(NotificationManager::class.java)
                 if (!nm.isNotificationPolicyAccessGranted) {
@@ -309,6 +318,9 @@ class MainActivity : AppCompatActivity() {
             switchService.isChecked = prefs.isServiceEnabled
             switchPlugUnplug.isChecked = prefs.notifyPlugUnplug
             switchOverrideSilentDnd.isChecked = prefs.overrideSilentDnd
+            sliderOverrideVolume.value = prefs.overrideVolumePercent.toFloat()
+            tvOverrideVolumeLabel.text = "Volume Paksa Override: ${prefs.overrideVolumePercent}%"
+            layoutOverrideVolume.visibility = if (prefs.overrideSilentDnd) View.VISIBLE else View.GONE
             switchPopupAlert.isChecked = prefs.showPopupAlert
             switchBeep.isChecked = prefs.useBeep
 
@@ -433,6 +445,7 @@ class MainActivity : AppCompatActivity() {
             prefs.isServiceEnabled = switchService.isChecked
             prefs.notifyPlugUnplug = switchPlugUnplug.isChecked
             prefs.overrideSilentDnd = switchOverrideSilentDnd.isChecked
+            prefs.overrideVolumePercent = sliderOverrideVolume.value.toInt()
             prefs.showPopupAlert = switchPopupAlert.isChecked
             prefs.useBeep = switchBeep.isChecked
 
