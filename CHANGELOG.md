@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.56] (Code: 57) - 2026-12-03
+- Update AndroidManifest.xml
+
 ## [1.0.55] (Code: 56) - 2026-12-03
 - Update MainActivity.kt
 
