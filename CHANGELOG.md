@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.80] (Code: 81) - 2026-12-03
+- Update MainActivity.kt
+
 ## [1.0.79] (Code: 80) - 2026-12-03
 - Update activity_main.xml
 
