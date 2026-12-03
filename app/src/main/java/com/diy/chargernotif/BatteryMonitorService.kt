@@ -134,6 +134,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                             duration = telemetry.durationText,
                             finishClockSpoken = telemetry.finishTimeSpoken
                         )
+                        val repeats = prefs.repeatLow
                         triggerAlert(
                             event = AlertEvent.LOW_BATTERY,
                             popupShortTitle = "Lowbat $batteryPct%!!",
@@ -142,8 +143,8 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                             spokenText = spoken,
                             telemetryOnlySpoken = "Baterai tinggal $batteryPct persen.",
                             openPopup = prefs.showPopupAlert,
-                            maxRepeats = DEFAULT_MAX_REPEAT_COUNT,
-                            autoDismissAfterDone = false
+                            maxRepeats = repeats,
+                            autoDismissAfterDone = repeats <= 3
                         )
                     }
 
@@ -157,6 +158,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                             duration = telemetry.durationText,
                             finishClockSpoken = telemetry.finishTimeSpoken
                         )
+                        val repeats = prefs.repeatFull
                         triggerAlert(
                             event = AlertEvent.FULL_BATTERY,
                             popupShortTitle = "Penuh $batteryPct%!",
@@ -165,8 +167,8 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                             spokenText = spoken,
                             telemetryOnlySpoken = "Baterai sudah mencapai $batteryPct persen.",
                             openPopup = prefs.showPopupAlert,
-                            maxRepeats = DEFAULT_MAX_REPEAT_COUNT,
-                            autoDismissAfterDone = false
+                            maxRepeats = repeats,
+                            autoDismissAfterDone = repeats <= 3
                         )
                     }
                 }
@@ -198,6 +200,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                 duration = telemetry.durationText,
                 finishClockSpoken = telemetry.finishTimeSpoken
             )
+            val repeats = prefs.repeatUnplug
             triggerAlert(
                 event = AlertEvent.UNPLUGGED,
                 popupShortTitle = "Charger Dicabut!",
@@ -206,8 +209,8 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                 spokenText = spoken,
                 telemetryOnlySpoken = "Sisa baterai $pct persen.",
                 openPopup = prefs.showPopupAlert,
-                maxRepeats = DEFAULT_MAX_REPEAT_COUNT,
-                autoDismissAfterDone = false
+                maxRepeats = repeats,
+                autoDismissAfterDone = repeats <= 3
             )
         }
     }
@@ -234,6 +237,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                 duration = duration,
                 finishClockSpoken = finishSpoken
             )
+            val repeats = prefs.repeatFull
             triggerAlert(
                 event = AlertEvent.FULL_BATTERY,
                 popupShortTitle = "Penuh $pct%!",
@@ -242,8 +246,8 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                 spokenText = spoken,
                 telemetryOnlySpoken = "Baterai sudah $pct persen.",
                 openPopup = prefs.showPopupAlert,
-                maxRepeats = DEFAULT_MAX_REPEAT_COUNT,
-                autoDismissAfterDone = false
+                maxRepeats = repeats,
+                autoDismissAfterDone = repeats <= 3
             )
             return
         }
@@ -272,9 +276,8 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         val eventType = if (telemetry.isSlowCharger) AlertEvent.SLOW_CHARGER else AlertEvent.PLUG_NORMAL
         val popupTitle = if (telemetry.isSlowCharger) "Cas Lemot!" else "Mengisi $pct%"
 
-        // Colok normal: 1x suara + auto tutup. Cas lambat: 2x suara + auto tutup setelah 2x.
-        val repeats = if (telemetry.isSlowCharger) SLOW_CHARGER_REPEAT_COUNT else 1
-        val autoDismiss = true
+        val repeats = if (telemetry.isSlowCharger) prefs.repeatSlow else prefs.repeatPlug
+        val autoDismiss = repeats <= 3
 
         val titleText = if (telemetry.isSlowCharger) {
             "Cas Lambat ($ma mA • $wattFormatted W) • $pct%"
@@ -366,10 +369,12 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                     "Arus masuk $maSample miliampere. Estimasi selesai ${telemetry.finishTimeSpoken}."
                 }
 
-                val (repeats, autoDismiss) = when (eventEnum) {
-                    AlertEvent.PLUG_NORMAL -> Pair(1, true)
-                    AlertEvent.SLOW_CHARGER -> Pair(SLOW_CHARGER_REPEAT_COUNT, true)
-                    else -> Pair(DEFAULT_MAX_REPEAT_COUNT, false)
+                val repeats = when (eventEnum) {
+                    AlertEvent.PLUG_NORMAL -> prefs.repeatPlug
+                    AlertEvent.UNPLUGGED -> prefs.repeatUnplug
+                    AlertEvent.SLOW_CHARGER -> prefs.repeatSlow
+                    AlertEvent.FULL_BATTERY -> prefs.repeatFull
+                    AlertEvent.LOW_BATTERY -> prefs.repeatLow
                 }
 
                 triggerAlert(
@@ -381,7 +386,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                     telemetryOnlySpoken = telemetryOnly,
                     openPopup = prefs.showPopupAlert,
                     maxRepeats = repeats,
-                    autoDismissAfterDone = autoDismiss,
+                    autoDismissAfterDone = repeats <= 3,
                     bypassQuietHours = true
                 )
                 return START_STICKY
@@ -887,7 +892,6 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         private const val STABILIZATION_DELAY_MS = 2800L
         private const val UNPLUG_DEBOUNCE_MS = 1500L
         private const val REPEAT_GAP_MS = 2000L
-        private const val SLOW_CHARGER_REPEAT_COUNT = 2
         private const val DEFAULT_MAX_REPEAT_COUNT = 15
 
         private const val SERVICE_NOTIF_ID = 101
