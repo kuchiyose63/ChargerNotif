@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.63] (Code: 64) - 2026-12-03
+- Update themes.xml
+
 ## [1.0.62] (Code: 63) - 2026-12-03
 - Update BatteryMonitorService.kt
 
