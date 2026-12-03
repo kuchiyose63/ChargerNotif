@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.45] (Code: 46) - 2026-12-03
+- Create VoiceRecorderHelper.kt
+
 ## [1.0.44] (Code: 45) - 2026-12-03
 - Update PrefsManager.kt
 

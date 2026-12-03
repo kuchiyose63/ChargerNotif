@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 46,
+    "versionName": "1.0.45",
+    "date": "2026-12-03",
+    "notes": "Create VoiceRecorderHelper.kt"
+  },
+  {
     "versionCode": 45,
     "versionName": "1.0.44",
     "date": "2026-12-03",
