@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.4] (Code: 5) - 2026-12-03
+- Update build.gradle.kts
+
 ## [1.0.3] (Code: 4) - 2026-12-03
 - Update build.gradle.kts
 
