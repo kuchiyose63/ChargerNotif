@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.48] (Code: 49) - 2026-12-03
+- Update OnlineAiTtsPlayer.kt
+
 ## [1.0.47] (Code: 48) - 2026-12-03
 - Update BatteryTelemetryHelper.kt
 
