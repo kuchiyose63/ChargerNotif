@@ -1,4 +1,7 @@
 # Version History
 
+## [1.0.1] (Code: 2) - 2026-12-03
+- Create .github/workflows/build-apk.yml
+
 ## [1.0.0] (Code: 1) - 2026-12-03
 - Initial repository setup, Gradle configuration, and GitHub Actions debug APK workflow.

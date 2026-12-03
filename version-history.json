@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 2,
+    "versionName": "1.0.1",
+    "date": "2026-12-03",
+    "notes": "Create .github/workflows/build-apk.yml"
+  },
+  {
     "versionCode": 1,
     "versionName": "1.0.0",
     "date": "2026-12-03",
