@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.78] (Code: 79) - 2026-12-03
+- Update BatteryMonitorService.kt
+
 ## [1.0.77] (Code: 78) - 2026-12-03
 - Update BatteryMonitorService.kt
 
