@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.43] (Code: 44) - 2026-12-03
+- Update AndroidManifest.xml
+
 ## [1.0.42] (Code: 43) - 2026-12-03
 - Update MainActivity.kt
 
