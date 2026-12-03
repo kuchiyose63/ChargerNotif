@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 75,
+    "versionName": "1.0.74",
+    "date": "2026-12-03",
+    "notes": "Create SystemChargeListenerService.kt"
+  },
+  {
     "versionCode": 74,
     "versionName": "1.0.73",
     "date": "2026-12-03",
