@@ -1,12 +1,18 @@
 package com.diy.chargernotif
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.WindowManager
 import android.view.animation.OvershootInterpolator
 import android.widget.Button
@@ -18,10 +24,26 @@ import androidx.core.content.ContextCompat
 
 class AlertPopupActivity : AppCompatActivity() {
 
+    private val autoCloseHandler = Handler(Looper.getMainLooper())
+    private var isCloseReceiverRegistered = false
+
+    private val closePopupRunnable = Runnable {
+        if (!isFinishing) {
+            finish()
+        }
+    }
+
+    private val closeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == ACTION_CLOSE_POPUP && !isFinishing) {
+                finish()
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Mencegah pop-up tertutup saat area luar disentuh
         setFinishOnTouchOutside(false)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
@@ -35,8 +57,17 @@ class AlertPopupActivity : AppCompatActivity() {
             )
         }
 
+        ContextCompat.registerReceiver(
+            this,
+            closeReceiver,
+            IntentFilter(ACTION_CLOSE_POPUP),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        isCloseReceiverRegistered = true
+
         val eventType = intent.getStringExtra(EXTRA_EVENT_TYPE) ?: EVENT_LOW_BATTERY
         val shortTitle = intent.getStringExtra(EXTRA_TITLE) ?: "Lowbat 15%!!"
+        val autoCloseMs = intent.getLongExtra(EXTRA_AUTO_CLOSE_MS, 0L)
 
         val mascotState = when (eventType) {
             EVENT_UNPLUGGED -> MascotState.UNPLUGGED
@@ -54,7 +85,6 @@ class AlertPopupActivity : AppCompatActivity() {
             MascotState.CHARGING -> Color.parseColor("#38BDF8")
         }
 
-        // Container layar penuh transparan agar robot tampak melayang bebas
         val rootFrame = FrameLayout(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
         }
@@ -72,7 +102,6 @@ class AlertPopupActivity : AppCompatActivity() {
             )
         }
 
-        // 1. Maskot Robot Android Melayang Tanpa Kotak
         val density = resources.displayMetrics.density
         val mascotSizePx = (165 * density).toInt()
         val mascotView = AndroidMascotView(this).apply {
@@ -80,7 +109,6 @@ class AlertPopupActivity : AppCompatActivity() {
             setMascotState(mascotState)
         }
 
-        // 2. Kapsul Tipis Judul Singkat + Tombol Tutup di Bawah Kaki Robot
         val pillContainer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -142,7 +170,6 @@ class AlertPopupActivity : AppCompatActivity() {
         rootFrame.addView(floatingColumn)
         setContentView(rootFrame)
 
-        // Animasi masuk ringan (320ms GPU-accelerated)
         floatingColumn.animate()
             .alpha(1f)
             .scaleX(1f)
@@ -150,24 +177,57 @@ class AlertPopupActivity : AppCompatActivity() {
             .setDuration(320L)
             .setInterpolator(OvershootInterpolator(1.12f))
             .start()
+
+        if (autoCloseMs > 0L) {
+            autoCloseHandler.postDelayed(closePopupRunnable, autoCloseMs)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        autoCloseHandler.removeCallbacks(closePopupRunnable)
+        val autoCloseMs = intent.getLongExtra(EXTRA_AUTO_CLOSE_MS, 0L)
+        if (autoCloseMs > 0L) {
+            autoCloseHandler.postDelayed(closePopupRunnable, autoCloseMs)
+        }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || keyCode == KeyEvent.KEYCODE_VOLUME_UP) {
+            stopVoiceAndClose()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // Wajib menekan tombol Tutup agar alarm tidak terlewat
+        // Wajib menekan tombol Tutup atau tombol Volume
+    }
+
+    override fun onDestroy() {
+        autoCloseHandler.removeCallbacks(closePopupRunnable)
+        if (isCloseReceiverRegistered) {
+            unregisterReceiver(closeReceiver)
+            isCloseReceiverRegistered = false
+        }
+        super.onDestroy()
     }
 
     private fun stopVoiceAndClose() {
-        val stopIntent = Intent(this, BatteryMonitorService::class.java).apply {
-            action = BatteryMonitorService.ACTION_STOP_VOICE
+        val stopBroadcast = Intent(BatteryMonitorService.ACTION_STOP_VOICE).apply {
+            setPackage(packageName)
         }
-        ContextCompat.startForegroundService(this, stopIntent)
+        sendBroadcast(stopBroadcast)
         finish()
     }
 
     companion object {
+        const val ACTION_CLOSE_POPUP = "com.diy.chargernotif.ACTION_CLOSE_POPUP"
         const val EXTRA_EVENT_TYPE = "extra_event_type"
         const val EXTRA_TITLE = "extra_title"
+        const val EXTRA_AUTO_CLOSE_MS = "extra_auto_close_ms"
 
         const val EVENT_LOW_BATTERY = "low_battery"
         const val EVENT_UNPLUGGED = "unplugged"
