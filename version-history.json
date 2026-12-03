@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 12,
+    "versionName": "1.0.11",
+    "date": "2026-12-03",
+    "notes": "Create drawable/ic_battery_bolt.xml"
+  },
+  {
     "versionCode": 11,
     "versionName": "1.0.10",
     "date": "2026-12-03",
