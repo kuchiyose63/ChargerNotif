@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.8] (Code: 9) - 2026-12-03
+- Create app/src/main/res/values/strings.xml
+
 ## [1.0.7] (Code: 8) - 2026-12-03
 - Create app/src/main/AndroidManifest.xml
 
