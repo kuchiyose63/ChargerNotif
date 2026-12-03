@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.62] (Code: 63) - 2026-12-03
+- Update BatteryMonitorService.kt
+
 ## [1.0.61] (Code: 62) - 2026-12-03
 - Update MainActivity.kt
 
