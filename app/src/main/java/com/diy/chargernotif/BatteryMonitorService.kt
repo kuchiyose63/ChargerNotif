@@ -44,10 +44,10 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
 
     private enum class AlertEvent {
         PLUG_NORMAL,
+        UNPLUGGED,
         SLOW_CHARGER,
         LOW_BATTERY,
-        FULL_BATTERY,
-        UNPLUGGED
+        FULL_BATTERY
     }
 
     private val batteryReceiver = object : BroadcastReceiver() {
@@ -55,7 +55,6 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
             when (intent.action) {
                 Intent.ACTION_POWER_CONNECTED -> {
                     lowBatAlerted = false
-                    // Batalkan antrean lama jika ada, lalu tunggu 6 detik agar fast charging aktif stabil
                     mainHandler.removeCallbacks(stabilizationRunnable)
                     mainHandler.postDelayed(stabilizationRunnable, STABILIZATION_DELAY_MS)
                 }
@@ -64,14 +63,23 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                     mainHandler.removeCallbacks(stabilizationRunnable)
                     fullBatAlerted = false
                     if (prefs.notifyPlugUnplug) {
+                        val telemetry = BatteryTelemetryHelper.readTelemetry(this@BatteryMonitorService, prefs)
+                        val pct = telemetry.percentage
+                        val spoken = prefs.formatSpokenTemplate(
+                            template = prefs.customTextUnplug,
+                            pct = pct,
+                            ma = telemetry.absCurrentMa,
+                            duration = telemetry.durationText,
+                            finishClockSpoken = telemetry.finishTimeSpoken
+                        )
                         triggerAlert(
                             event = AlertEvent.UNPLUGGED,
                             badge = "CHARGER TERPUTUS",
-                            title = "Charger Dilepas",
-                            message = "Pengisian daya dihentikan.",
-                            telemetryLine = null,
-                            spokenText = "Charger dilepas.",
-                            telemetryOnlySpoken = "",
+                            title = "Charger Dilepas ($pct%)",
+                            message = spoken,
+                            telemetryLine = "Sisa Baterai: $pct%",
+                            spokenText = spoken,
+                            telemetryOnlySpoken = "Sisa baterai $pct persen.",
                             openPopup = false
                         )
                     }
@@ -138,10 +146,6 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    /**
-     * Dieksekusi 6 detik setelah kabel dicolok sehingga protokol Fast Charging sudah aktif
-     * dan arus mA mencerminkan daya pengisian sebenarnya.
-     */
     private fun handleChargerStabilized() {
         val telemetry = BatteryTelemetryHelper.readTelemetry(this, prefs)
         if (!telemetry.isCharging) return
@@ -155,7 +159,6 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         val lowThreshold = prefs.lowBatteryThreshold
         val fullThreshold = prefs.fullBatteryThreshold
 
-        // Kondisi 1: Dicolok saat baterai sudah mencapai atau melewati batas FULL
         if (pct >= fullThreshold) {
             fullBatAlerted = true
             val spoken = prefs.formatSpokenTemplate(
@@ -178,7 +181,6 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
             return
         }
 
-        // Kondisi 2: Dicolok normal atau saat LOWBAT
         val isLowCondition = pct <= lowThreshold
         if (!prefs.notifyPlugUnplug && !isLowCondition) return
 
@@ -267,6 +269,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
 
                 val (eventEnum, rawTemplate) = when (testSlot) {
                     "plug" -> Pair(AlertEvent.PLUG_NORMAL, prefs.customTextPlug)
+                    "unplug" -> Pair(AlertEvent.UNPLUGGED, prefs.customTextUnplug)
                     "low" -> Pair(AlertEvent.LOW_BATTERY, prefs.customTextLow)
                     "full" -> Pair(AlertEvent.FULL_BATTERY, prefs.customTextFull)
                     else -> Pair(AlertEvent.SLOW_CHARGER, prefs.customTextSlow)
@@ -279,7 +282,11 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                     duration = telemetry.durationText,
                     finishClockSpoken = telemetry.finishTimeSpoken
                 )
-                val telemetryOnly = "Arus masuk $maSample miliampere. Estimasi selesai ${telemetry.finishTimeSpoken}."
+                val telemetryOnly = if (eventEnum == AlertEvent.UNPLUGGED) {
+                    "Sisa baterai ${telemetry.percentage} persen."
+                } else {
+                    "Arus masuk $maSample miliampere. Estimasi selesai ${telemetry.finishTimeSpoken}."
+                }
 
                 triggerAlert(
                     event = eventEnum,
@@ -289,7 +296,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                     telemetryLine = "Baterai: ${telemetry.percentage}% • Selesai: ${telemetry.finishTimeFormatted}",
                     spokenText = spoken,
                     telemetryOnlySpoken = telemetryOnly,
-                    openPopup = prefs.showPopupAlert,
+                    openPopup = prefs.showPopupAlert && eventEnum != AlertEvent.UNPLUGGED,
                     bypassQuietHours = true
                 )
                 return START_STICKY
@@ -353,7 +360,8 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
             PrefsManager.VOICE_MODE_CUSTOM_MP3 -> {
                 val selectedUri = when (event) {
                     AlertEvent.SLOW_CHARGER -> prefs.mp3UriSlow.ifBlank { prefs.mp3UriPlug }
-                    AlertEvent.PLUG_NORMAL, AlertEvent.UNPLUGGED -> prefs.mp3UriPlug
+                    AlertEvent.PLUG_NORMAL -> prefs.mp3UriPlug
+                    AlertEvent.UNPLUGGED -> prefs.mp3UriUnplug
                     AlertEvent.LOW_BATTERY -> prefs.mp3UriLow
                     AlertEvent.FULL_BATTERY -> prefs.mp3UriFull
                 }
@@ -516,7 +524,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
             )
             val alertChannel = NotificationChannel(
                 ALERT_CHANNEL_ID,
-                "Notifikasi Charger & Telemetri v5",
+                "Notifikasi Charger & Telemetri v6",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 setSound(null, null)
@@ -548,6 +556,6 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         private const val STABILIZATION_DELAY_MS = 6000L
         private const val SERVICE_NOTIF_ID = 101
         private const val SERVICE_CHANNEL_ID = "charger_notif_service"
-        private const val ALERT_CHANNEL_ID = "charger_notif_alert_v5"
+        private const val ALERT_CHANNEL_ID = "charger_notif_alert_v6"
     }
 }
