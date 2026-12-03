@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 20,
+    "versionName": "1.0.19",
+    "date": "2026-12-03",
+    "notes": "Create \u200bapp/src/main/java/com/diy/chargernotif/BatteryMonitorService.kt"
+  },
+  {
     "versionCode": 19,
     "versionName": "1.0.18",
     "date": "2026-12-03",

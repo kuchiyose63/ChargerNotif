@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.19] (Code: 20) - 2026-12-03
+- Create ​app/src/main/java/com/diy/chargernotif/BatteryMonitorService.kt
+
 ## [1.0.18] (Code: 19) - 2026-12-03
 - Create app/src/main/java/com/diy/chargernotif/BatteryMonitorService.kt
 
