@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.17] (Code: 18) - 2026-12-03
+- Create app/src/main/java/com/diy/chargernotif/BootReceiver.kt
+
 ## [1.0.16] (Code: 17) - 2026-12-03
 - Delete ic_battery_bolt.xml
 

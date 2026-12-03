@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 18,
+    "versionName": "1.0.17",
+    "date": "2026-12-03",
+    "notes": "Create app/src/main/java/com/diy/chargernotif/BootReceiver.kt"
+  },
+  {
     "versionCode": 17,
     "versionName": "1.0.16",
     "date": "2026-12-03",
