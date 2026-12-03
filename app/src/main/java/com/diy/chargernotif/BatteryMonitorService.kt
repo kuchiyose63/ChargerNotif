@@ -28,21 +28,29 @@ import java.util.Locale
 class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
 
     private lateinit var prefs: PrefsManager
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
-    private var pendingSpokenText: String? = null
+    private lateinit var onlineAudioPlayer: OnlineAiTtsPlayer
+    private var localTts: TextToSpeech? = null
+    private var localTtsReady = false
+    private var pendingLocalText: String? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var lowBatAlerted = false
     private var fullBatAlerted = false
     private var isReceiverRegistered = false
 
+    private enum class AlertEvent {
+        PLUG_NORMAL,
+        SLOW_CHARGER,
+        LOW_BATTERY,
+        FULL_BATTERY,
+        UNPLUGGED
+    }
+
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 Intent.ACTION_POWER_CONNECTED -> {
                     lowBatAlerted = false
-                    // Beri jeda 1.8 detik agar arus mA dari charger mulai stabil terbaca
                     mainHandler.postDelayed({
                         handleChargerConnected()
                     }, 1800L)
@@ -51,18 +59,14 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                 Intent.ACTION_POWER_DISCONNECTED -> {
                     fullBatAlerted = false
                     if (prefs.notifyPlugUnplug) {
-                        val isAnime = prefs.ttsStyle == PrefsManager.STYLE_ANIME
-                        val spoken = if (isAnime) {
-                            "Heh! Kabel chargernya udah dicabut tuh!"
-                        } else {
-                            "Charger terputus."
-                        }
                         triggerAlert(
+                            event = AlertEvent.UNPLUGGED,
                             badge = "CHARGER TERPUTUS",
                             title = "Charger Dilepas",
                             message = "Pengisian daya dihentikan.",
                             telemetryLine = null,
-                            spokenText = spoken,
+                            spokenText = "Charger dilepas.",
+                            telemetryOnlySpoken = "",
                             openPopup = false
                         )
                     }
@@ -81,41 +85,31 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                     val lowThreshold = prefs.lowBatteryThreshold
                     val fullThreshold = prefs.fullBatteryThreshold
 
-                    // Peringatan baterai lemah (saat tidak sedang dicas)
                     if (!isCharging && batteryPct <= lowThreshold && !lowBatAlerted) {
                         lowBatAlerted = true
-                        val isAnime = prefs.ttsStyle == PrefsManager.STYLE_ANIME
-                        val spoken = if (isAnime) {
-                            "Woi! Baterai tinggal $batteryPct persen! Buruan colok charger sekarang juga, jangan sampai mati!"
-                        } else {
-                            "Perhatian, baterai lemah $batteryPct persen. Segera hubungkan charger."
-                        }
                         triggerAlert(
+                            event = AlertEvent.LOW_BATTERY,
                             badge = "BATERAI LEMAH",
                             title = "Baterai Lemah ($batteryPct%)",
                             message = "Batas lowbat $lowThreshold% tercapai. Segera hubungkan charger.",
                             telemetryLine = "Sisa Baterai: $batteryPct% • Batas Lowbat: $lowThreshold%",
-                            spokenText = spoken,
+                            spokenText = "Perhatian, baterai tinggal $batteryPct persen. Segera colok charger sekarang!",
+                            telemetryOnlySpoken = "Baterai tinggal $batteryPct persen.",
                             openPopup = prefs.showPopupAlert
                         )
                     }
 
-                    // Peringatan baterai penuh (saat sedang dicas)
                     if (isCharging && batteryPct >= fullThreshold && !fullBatAlerted) {
                         fullBatAlerted = true
                         val telemetry = BatteryTelemetryHelper.readTelemetry(this@BatteryMonitorService, prefs)
-                        val isAnime = prefs.ttsStyle == PrefsManager.STYLE_ANIME
-                        val spoken = if (isAnime) {
-                            "Heh! Baterainya udah $batteryPct persen tuh! Cabut chargernya sekarang, jangan dibiarin kelamaan!"
-                        } else {
-                            "Baterai sudah mencapai $batteryPct persen. Silakan cabut charger."
-                        }
                         triggerAlert(
+                            event = AlertEvent.FULL_BATTERY,
                             badge = "TARGET PENUH TERCAPAI",
                             title = "Baterai Penuh ($batteryPct%)",
                             message = "Target pengisian $fullThreshold% sudah tercapai. Silakan cabut charger.",
-                            telemetryLine = "Arus saat ini: ${telemetry.currentMa} mA • Target: $fullThreshold%",
-                            spokenText = spoken,
+                            telemetryLine = "Arus: ${telemetry.absCurrentMa} mA (${String.format(Locale.US, "%.1f", telemetry.powerWatt)} W)",
+                            spokenText = "Baterai sudah $batteryPct persen. Cabut chargernya sekarang!",
+                            telemetryOnlySpoken = "Baterai sudah mencapai $batteryPct persen.",
                             openPopup = prefs.showPopupAlert
                         )
                     }
@@ -127,91 +121,76 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
     private fun handleChargerConnected() {
         val telemetry = BatteryTelemetryHelper.readTelemetry(this, prefs)
         val pct = telemetry.percentage
-        val ma = telemetry.currentMa
+        val ma = telemetry.absCurrentMa
+        val wattFormatted = String.format(Locale.US, "%.1f", telemetry.powerWatt)
         val duration = telemetry.durationText
         val finishFormatted = telemetry.finishTimeFormatted
         val finishSpoken = telemetry.finishTimeSpoken
         val lowThreshold = prefs.lowBatteryThreshold
         val fullThreshold = prefs.fullBatteryThreshold
-        val isAnime = prefs.ttsStyle == PrefsManager.STYLE_ANIME
 
-        // Kondisi 1: Dicolok saat baterai sudah mencapai atau melewati batas FULL
+        // Kondisi 1: Dicolok saat baterai sudah berada di atas batas FULL
         if (pct >= fullThreshold) {
             fullBatAlerted = true
-            val spoken = if (isAnime) {
-                "Ngapain dicolok lagi sih?! Baterainya udah $pct persen! Cabut aja chargernya!"
-            } else {
-                "Charger terhubung, namun baterai sudah mencapai $pct persen. Silakan cabut charger."
-            }
             triggerAlert(
+                event = AlertEvent.FULL_BATTERY,
                 badge = "BATERAI SUDAH PENUH",
                 title = "Baterai Sudah $pct%",
                 message = "Baterai sudah berada di atas batas penuh ($fullThreshold%).",
-                telemetryLine = "Arus masuk: $ma mA • Target: $fullThreshold%",
-                spokenText = spoken,
+                telemetryLine = "Arus: $ma mA ($wattFormatted W) • Target: $fullThreshold%",
+                spokenText = "Baterai sudah $pct persen. Cabut chargernya sekarang!",
+                telemetryOnlySpoken = "Baterai sudah $pct persen.",
                 openPopup = prefs.showPopupAlert
             )
             return
         }
 
-        // Kondisi 2: Dicolok normal atau saat kondisi LOWBAT (tetap muncul notif, pop-up jika low, & baca telemetri lengkap)
+        // Kondisi 2: Dicolok normal atau saat LOWBAT
         val isLowCondition = pct <= lowThreshold
         if (!prefs.notifyPlugUnplug && !isLowCondition) return
 
-        val statusPrefixSpoken = when {
-            isLowCondition && isAnime -> "Akhirnya dicolok juga! Baterai kritis $pct persen!"
-            isLowCondition && !isAnime -> "Charger terhubung pada kondisi baterai lemah $pct persen."
-            isAnime -> "Oke, charger terhubung! Baterai $pct persen."
-            else -> "Charger terhubung. Baterai $pct persen."
-        }
+        val maText = if (ma > 0) "Arus masuk $ma miliampere." else ""
+        val estimateText = "Estimasi penuh $fullThreshold persen dalam $duration, selesai $finishSpoken."
+        val telemetryOnly = "$maText $estimateText".trim()
 
-        val currentInfoSpoken = if (ma > 0) {
-            "Arus masuk $ma miliampere."
+        val spokenText = if (telemetry.isSlowCharger) {
+            "Charger terhubung, baterai $pct persen. $maText $estimateText Chargerrr lemottt, ganti aja dehh!"
+        } else if (isLowCondition) {
+            "Akhirnya dicas! Baterai kritis $pct persen. $maText $estimateText"
         } else {
-            "Arus pengisian sedang dideteksi."
+            "Charger terhubung. Baterai $pct persen. $maText $estimateText"
         }
 
-        val estimateSpoken = "Estimasi penuh $fullThreshold persen dalam $duration, selesai $finishSpoken."
-
-        val slowWarningSpoken = if (telemetry.isSlowCharger) {
-            if (isAnime) {
-                " Chargerrr lemottt, ganti aja dehh!"
-            } else {
-                " Peringatan, arus pengisian terdeteksi lambat."
-            }
-        } else {
-            ""
-        }
-
-        val fullSpokenText = "$statusPrefixSpoken $currentInfoSpoken $estimateSpoken$slowWarningSpoken"
-
+        val eventType = if (telemetry.isSlowCharger) AlertEvent.SLOW_CHARGER else AlertEvent.PLUG_NORMAL
         val badgeText = when {
-            telemetry.isSlowCharger -> "CHARGER LEMOT TERDETEKSI"
+            telemetry.isSlowCharger -> "CAS LAMBAT TERDETEKSI"
             isLowCondition -> "MENGISI DARI KONDISI LOWBAT"
-            else -> "CHARGER TERHUBUNG"
+            else -> telemetry.speedLabel
         }
 
         val titleText = if (telemetry.isSlowCharger) {
-            "Charger Lemot ($ma mA) • Baterai $pct%"
+            "Cas Lambat ($ma mA • $wattFormatted W) • $pct%"
         } else {
-            "Mengisi Daya ($pct%) • $ma mA"
+            "${telemetry.speedLabel} ($pct%) • $ma mA"
         }
 
         val messageText = buildString {
             append("Estimasi penuh ($fullThreshold%) dalam $duration (selesai jam $finishFormatted).")
             if (telemetry.isSlowCharger) {
-                append("\nArus di bawah batas normal (${prefs.slowChargerThresholdMa} mA). Chargerrr lemottt, ganti aja dehh!")
+                append("\nChargerrr lemottt, ganti aja dehh!")
             }
         }
 
-        val telemetrySummary = "Arus: $ma mA • Durasi: $duration • Selesai: $finishFormatted"
+        val telemetrySummary = "Arus: $ma mA ($wattFormatted W) • Selesai: $finishFormatted"
 
         triggerAlert(
+            event = eventType,
             badge = badgeText,
             title = titleText,
             message = messageText,
             telemetryLine = telemetrySummary,
-            spokenText = fullSpokenText,
+            spokenText = spokenText,
+            telemetryOnlySpoken = telemetryOnly,
             openPopup = prefs.showPopupAlert && (isLowCondition || telemetry.isSlowCharger)
         )
     }
@@ -219,7 +198,8 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
     override fun onCreate() {
         super.onCreate()
         prefs = PrefsManager(this)
-        initTts()
+        onlineAudioPlayer = OnlineAiTtsPlayer(this)
+        initLocalTts()
 
         createNotificationChannels()
         startForeground(SERVICE_NOTIF_ID, buildPersistentNotification())
@@ -233,50 +213,34 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         isReceiverRegistered = true
     }
 
-    private fun initTts() {
-        ttsReady = false
-        tts?.shutdown()
-        tts = TextToSpeech(this, this)
+    private fun initLocalTts() {
+        localTtsReady = false
+        localTts?.shutdown()
+        localTts = TextToSpeech(this, this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         prefs = PrefsManager(this)
 
         when (intent?.action) {
-            ACTION_TEST_NORMAL -> {
+            ACTION_TEST_VOICE -> {
                 val telemetry = BatteryTelemetryHelper.readTelemetry(this, prefs)
-                val maDisplay = if (telemetry.currentMa > 0) telemetry.currentMa else 1850
-                val spoken = "Charger terhubung. Baterai ${telemetry.percentage} persen. " +
-                    "Arus masuk $maDisplay miliampere. Estimasi penuh dalam ${telemetry.durationText}, " +
-                    "selesai ${telemetry.finishTimeSpoken}."
-                triggerAlert(
-                    badge = "TES SUARA NORMAL",
-                    title = "Tes Telemetri & TTS Normal",
-                    message = "Baterai ${telemetry.percentage}% • Estimasi selesai jam ${telemetry.finishTimeFormatted}.",
-                    telemetryLine = "Arus: $maDisplay mA • Selesai: ${telemetry.finishTimeFormatted}",
-                    spokenText = spoken,
-                    openPopup = prefs.showPopupAlert,
-                    bypassQuietHours = true,
-                    overrideStyle = PrefsManager.STYLE_NORMAL
-                )
-                return START_STICKY
-            }
-
-            ACTION_TEST_ANIME -> {
-                val telemetry = BatteryTelemetryHelper.readTelemetry(this, prefs)
-                val slowSampleMa = 450
-                val spoken = "Heh! Charger terhubung sih, baterai ${telemetry.percentage} persen, " +
-                    "tapi arus cuma $slowSampleMa miliampere! Estimasi penuh 3 jam 20 menit, " +
+                val maSample = if (telemetry.absCurrentMa > 0) telemetry.absCurrentMa else 650
+                val spoken = "Charger terhubung, baterai ${telemetry.percentage} persen. " +
+                    "Arus masuk $maSample miliampere. Estimasi penuh dalam ${telemetry.durationText}, " +
                     "selesai ${telemetry.finishTimeSpoken}. Chargerrr lemottt, ganti aja dehh!"
+                val telemetryOnly = "Arus masuk $maSample miliampere. Estimasi selesai ${telemetry.finishTimeSpoken}."
+
                 triggerAlert(
-                    badge = "TES ANIME MARAH",
-                    title = "Tes Gaya Anime & Charger Lemot",
-                    message = "Simulasi arus rendah ($slowSampleMa mA) dengan gaya suara Anime Marah.",
-                    telemetryLine = "Arus: $slowSampleMa mA (Lemot) • Estimasi: 3 jam 20 menit",
+                    event = AlertEvent.SLOW_CHARGER,
+                    badge = "TES AUDIO & TELEMETRI",
+                    title = "Tes Mode Suara (${prefs.voiceMode.uppercase()})",
+                    message = "Menguji output suara sesuai pengaturan aktif.",
+                    telemetryLine = "Baterai: ${telemetry.percentage}% • Selesai: ${telemetry.finishTimeFormatted}",
                     spokenText = spoken,
+                    telemetryOnlySpoken = telemetryOnly,
                     openPopup = prefs.showPopupAlert,
-                    bypassQuietHours = true,
-                    overrideStyle = PrefsManager.STYLE_ANIME
+                    bypassQuietHours = true
                 )
                 return START_STICKY
             }
@@ -291,42 +255,108 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
             val idLocale = Locale("id", "ID")
-            val res = tts?.setLanguage(idLocale)
-            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-                tts?.language = Locale.US
+            val langResult = localTts?.setLanguage(idLocale)
+            // Pilih voice Bahasa Indonesia terbaik yang terpasang tanpa fallback ke English
+            if (langResult != TextToSpeech.LANG_MISSING_DATA &&
+                langResult != TextToSpeech.LANG_NOT_SUPPORTED
+            ) {
+                val bestIdVoice = localTts?.voices
+                    ?.filter { it.locale.language.equals("id", ignoreCase = true) && !it.isNetworkConnectionRequired }
+                    ?.maxByOrNull { it.quality }
+                if (bestIdVoice != null) {
+                    localTts?.voice = bestIdVoice
+                }
             }
-            tts?.setAudioAttributes(
+
+            localTts?.setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_ALARM)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
-            ttsReady = true
-            pendingSpokenText?.let { text ->
-                pendingSpokenText = null
-                speakNow(text, prefs.ttsStyle)
+            localTtsReady = true
+            pendingLocalText?.let { text ->
+                pendingLocalText = null
+                speakWithLocalTts(text)
             }
         }
     }
 
-    private fun applyTtsVoiceStyle(style: String) {
-        if (style == PrefsManager.STYLE_ANIME) {
-            // Pitch tinggi + tempo cepat memberi efek karakter anime yang sedang sewot/marah
-            tts?.setPitch(1.38f)
-            tts?.setSpeechRate(1.20f)
+    private fun speakWithLocalTts(text: String) {
+        if (prefs.localTtsStyle == PrefsManager.STYLE_ANIME) {
+            localTts?.setPitch(1.32f)
+            localTts?.setSpeechRate(1.16f)
         } else {
-            tts?.setPitch(1.0f)
-            tts?.setSpeechRate(1.0f)
+            localTts?.setPitch(1.0f)
+            localTts?.setSpeechRate(1.0f)
         }
-    }
 
-    private fun speakNow(text: String, style: String) {
-        applyTtsVoiceStyle(style)
         val params = Bundle().apply {
             putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_ALARM)
             putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
         }
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, "tts_${System.currentTimeMillis()}")
+        localTts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, "local_${System.currentTimeMillis()}")
+    }
+
+    private fun dispatchVoiceOutput(
+        event: AlertEvent,
+        fullSpokenText: String,
+        telemetryOnlySpoken: String
+    ) {
+        when (prefs.voiceMode) {
+            PrefsManager.VOICE_MODE_OFF -> Unit
+
+            PrefsManager.VOICE_MODE_CUSTOM_MP3 -> {
+                val selectedUri = when (event) {
+                    AlertEvent.SLOW_CHARGER -> prefs.mp3UriSlow.ifBlank { prefs.mp3UriPlug }
+                    AlertEvent.PLUG_NORMAL, AlertEvent.UNPLUGGED -> prefs.mp3UriPlug
+                    AlertEvent.LOW_BATTERY -> prefs.mp3UriLow
+                    AlertEvent.FULL_BATTERY -> prefs.mp3UriFull
+                }
+
+                onlineAudioPlayer.playCustomUri(
+                    uriString = selectedUri,
+                    onComplete = {
+                        if (prefs.speakTelemetryAfterMp3 && telemetryOnlySpoken.isNotBlank()) {
+                            speakOnlineWithLocalFallback(telemetryOnlySpoken)
+                        }
+                    },
+                    onError = {
+                        // Jika MP3 belum dipilih atau gagal dibuka, gunakan suara AI / TTS
+                        speakOnlineWithLocalFallback(fullSpokenText)
+                    }
+                )
+            }
+
+            PrefsManager.VOICE_MODE_ONLINE_AI -> {
+                speakOnlineWithLocalFallback(fullSpokenText)
+            }
+
+            PrefsManager.VOICE_MODE_LOCAL_TTS -> {
+                if (localTtsReady) {
+                    speakWithLocalTts(fullSpokenText)
+                } else {
+                    pendingLocalText = fullSpokenText
+                    initLocalTts()
+                }
+            }
+        }
+    }
+
+    private fun speakOnlineWithLocalFallback(text: String) {
+        onlineAudioPlayer.speakOnlineAi(
+            text = text,
+            prefs = prefs,
+            onComplete = { /* Selesai */ },
+            onFallbackLocal = {
+                if (localTtsReady) {
+                    speakWithLocalTts(text)
+                } else {
+                    pendingLocalText = text
+                    initLocalTts()
+                }
+            }
+        )
     }
 
     private fun playOptionalBeep() {
@@ -340,33 +370,25 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun triggerAlert(
+        event: AlertEvent,
         badge: String,
         title: String,
         message: String,
         telemetryLine: String?,
         spokenText: String,
+        telemetryOnlySpoken: String,
         openPopup: Boolean,
-        bypassQuietHours: Boolean = false,
-        overrideStyle: String? = null
+        bypassQuietHours: Boolean = false
     ) {
         val quiet = !bypassQuietHours && prefs.isQuietHoursNow()
-        val activeStyle = overrideStyle ?: prefs.ttsStyle
 
         if (!quiet) {
             vibrateOnce()
             playOptionalBeep()
-
-            if (prefs.useTts) {
-                val delayMs = if (prefs.useBeep) 380L else 0L
-                mainHandler.postDelayed({
-                    if (ttsReady) {
-                        speakNow(spokenText, activeStyle)
-                    } else {
-                        pendingSpokenText = spokenText
-                        initTts()
-                    }
-                }, delayMs)
-            }
+            val delayMs = if (prefs.useBeep) 360L else 0L
+            mainHandler.postDelayed({
+                dispatchVoiceOutput(event, spokenText, telemetryOnlySpoken)
+            }, delayMs)
         }
 
         val popupIntent = Intent(this, AlertPopupActivity::class.java).apply {
@@ -432,7 +454,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         return NotificationCompat.Builder(this, SERVICE_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_battery_bolt)
             .setContentTitle("Charger Notif Aktif")
-            .setContentText("Lowbat: $low% • Penuh: $full% • Min Arus: ${prefs.slowChargerThresholdMa} mA")
+            .setContentText("Lowbat: $low% • Target Penuh: $full%")
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
             .build()
@@ -449,7 +471,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
             )
             val alertChannel = NotificationChannel(
                 ALERT_CHANNEL_ID,
-                "Notifikasi Charger & Telemetri v3",
+                "Notifikasi Charger & Telemetri v4",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
                 setSound(null, null)
@@ -466,18 +488,18 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
             unregisterReceiver(batteryReceiver)
             isReceiverRegistered = false
         }
-        tts?.stop()
-        tts?.shutdown()
+        onlineAudioPlayer.shutdown()
+        localTts?.stop()
+        localTts?.shutdown()
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        const val ACTION_TEST_NORMAL = "com.diy.chargernotif.ACTION_TEST_NORMAL"
-        const val ACTION_TEST_ANIME = "com.diy.chargernotif.ACTION_TEST_ANIME"
+        const val ACTION_TEST_VOICE = "com.diy.chargernotif.ACTION_TEST_VOICE"
         private const val SERVICE_NOTIF_ID = 101
         private const val SERVICE_CHANNEL_ID = "charger_notif_service"
-        private const val ALERT_CHANNEL_ID = "charger_notif_alert_v3"
+        private const val ALERT_CHANNEL_ID = "charger_notif_alert_v4"
     }
 }
