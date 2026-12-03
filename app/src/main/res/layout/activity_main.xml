@@ -969,6 +969,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:maxLines="1"
                         android:text="1. Colok: Kosong"
                         android:textSize="11sp" />
 
@@ -1004,6 +1005,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:maxLines="1"
                         android:text="2. Cabut: Kosong"
                         android:textSize="11sp" />
 
@@ -1039,6 +1041,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:maxLines="1"
                         android:text="3. Lambat: Kosong"
                         android:textSize="11sp" />
 
@@ -1074,6 +1077,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:maxLines="1"
                         android:text="4. Lowbat: Kosong"
                         android:textSize="11sp" />
 
@@ -1109,6 +1113,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
+                        android:maxLines="1"
                         android:text="5. Full: Kosong"
                         android:textSize="11sp" />
 
@@ -1140,7 +1145,7 @@
                     android:textColor="#CBD5E1" />
             </LinearLayout>
 
-            <!-- Menu Edit Kata-Kata Voice -->
+            <!-- Menu Edit Kata-Kata Voice + Jumlah Ulang Per Slot -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -1152,7 +1157,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="EDIT KATA-KATA VOICE"
+                    android:text="EDIT KATA-KATA VOICE &amp; JUMLAH ULANG"
                     android:textColor="#38BDF8"
                     android:textSize="12sp"
                     android:textStyle="bold" />
@@ -1161,17 +1166,52 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Variabel: {pct} = persen, {ma} = ampere, {durasi} = lama cas, {jam} = jam selesai"
+                    android:text="Variabel: {pct} = persen, {ma} = ampere, {durasi} = lama cas, {jam} = jam selesai. (Ulang 1-3x otomatis tutup pop-up)"
                     android:textColor="#94A3B8"
                     android:textSize="11sp" />
 
-                <TextView
-                    android:layout_width="wrap_content"
+                <!-- 1. Colok Charger -->
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:text="1. Kalimat Saat Colok Charger Normal / Fast"
-                    android:textColor="#CBD5E1"
-                    android:textSize="12sp" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="1. Saat Colok Charger"
+                        android:textColor="#CBD5E1"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Ulang:"
+                        android:textColor="#94A3B8"
+                        android:textSize="11sp" />
+
+                    <EditText
+                        android:id="@+id/etRepeatPlug"
+                        android:layout_width="42dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="4dp"
+                        android:gravity="center"
+                        android:hint="1"
+                        android:inputType="number"
+                        android:textColor="#38BDF8"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="x"
+                        android:textColor="#94A3B8"
+                        android:textSize="11sp" />
+                </LinearLayout>
 
                 <EditText
                     android:id="@+id/etTextPlug"
@@ -1181,13 +1221,48 @@
                     android:textColor="#F8FAFC"
                     android:textSize="13sp" />
 
-                <TextView
-                    android:layout_width="wrap_content"
+                <!-- 2. Cabut Charger -->
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="2. Kalimat Saat Charger Dicabut (Jail / Prank)"
-                    android:textColor="#CBD5E1"
-                    android:textSize="12sp" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="2. Saat Charger Dicabut"
+                        android:textColor="#CBD5E1"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Ulang:"
+                        android:textColor="#94A3B8"
+                        android:textSize="11sp" />
+
+                    <EditText
+                        android:id="@+id/etRepeatUnplug"
+                        android:layout_width="42dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="4dp"
+                        android:gravity="center"
+                        android:hint="15"
+                        android:inputType="number"
+                        android:textColor="#38BDF8"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="x"
+                        android:textColor="#94A3B8"
+                        android:textSize="11sp" />
+                </LinearLayout>
 
                 <EditText
                     android:id="@+id/etTextUnplug"
@@ -1197,13 +1272,48 @@
                     android:textColor="#F8FAFC"
                     android:textSize="13sp" />
 
-                <TextView
-                    android:layout_width="wrap_content"
+                <!-- 3. Cas Lambat -->
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="3. Kalimat Saat Terdeteksi Cas Lambat"
-                    android:textColor="#CBD5E1"
-                    android:textSize="12sp" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="3. Saat Terdeteksi Cas Lambat"
+                        android:textColor="#CBD5E1"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Ulang:"
+                        android:textColor="#94A3B8"
+                        android:textSize="11sp" />
+
+                    <EditText
+                        android:id="@+id/etRepeatSlow"
+                        android:layout_width="42dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="4dp"
+                        android:gravity="center"
+                        android:hint="2"
+                        android:inputType="number"
+                        android:textColor="#38BDF8"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="x"
+                        android:textColor="#94A3B8"
+                        android:textSize="11sp" />
+                </LinearLayout>
 
                 <EditText
                     android:id="@+id/etTextSlow"
@@ -1213,13 +1323,48 @@
                     android:textColor="#F8FAFC"
                     android:textSize="13sp" />
 
-                <TextView
-                    android:layout_width="wrap_content"
+                <!-- 4. Baterai Lowbat -->
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="4. Kalimat Saat Baterai Lowbat"
-                    android:textColor="#CBD5E1"
-                    android:textSize="12sp" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="4. Saat Baterai Lowbat"
+                        android:textColor="#CBD5E1"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Ulang:"
+                        android:textColor="#94A3B8"
+                        android:textSize="11sp" />
+
+                    <EditText
+                        android:id="@+id/etRepeatLow"
+                        android:layout_width="42dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="4dp"
+                        android:gravity="center"
+                        android:hint="15"
+                        android:inputType="number"
+                        android:textColor="#38BDF8"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="x"
+                        android:textColor="#94A3B8"
+                        android:textSize="11sp" />
+                </LinearLayout>
 
                 <EditText
                     android:id="@+id/etTextLow"
@@ -1229,13 +1374,48 @@
                     android:textColor="#F8FAFC"
                     android:textSize="13sp" />
 
-                <TextView
-                    android:layout_width="wrap_content"
+                <!-- 5. Baterai Full -->
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="5. Kalimat Saat Baterai Full"
-                    android:textColor="#CBD5E1"
-                    android:textSize="12sp" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="5. Saat Baterai Full"
+                        android:textColor="#CBD5E1"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Ulang:"
+                        android:textColor="#94A3B8"
+                        android:textSize="11sp" />
+
+                    <EditText
+                        android:id="@+id/etRepeatFull"
+                        android:layout_width="42dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="4dp"
+                        android:gravity="center"
+                        android:hint="15"
+                        android:inputType="number"
+                        android:textColor="#38BDF8"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="x"
+                        android:textColor="#94A3B8"
+                        android:textSize="11sp" />
+                </LinearLayout>
 
                 <EditText
                     android:id="@+id/etTextFull"
@@ -1285,7 +1465,7 @@
                     android:textColorHint="#64748B" />
             </LinearLayout>
 
-            <!-- Tombol Simpan, Tes & Reset -->
+            <!-- Tombol Simpan -->
             <Button
                 android:id="@+id/btnSave"
                 android:layout_width="match_parent"
@@ -1293,6 +1473,7 @@
                 android:layout_marginTop="20dp"
                 android:text="Simpan &amp; Terapkan" />
 
+            <!-- Grid Tombol Tes 2 Baris (Anti-Terpotong / Anti-Wrap) -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -1303,38 +1484,64 @@
                     android:id="@+id/btnTestPlug"
                     style="?attr/materialButtonOutlinedStyle"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="44dp"
                     android:layout_weight="1"
+                    android:maxLines="1"
+                    android:paddingHorizontal="6dp"
                     android:text="Tes Colok"
-                    android:textSize="11sp" />
+                    android:textSize="12sp" />
 
                 <Button
                     android:id="@+id/btnTestUnplug"
                     style="?attr/materialButtonOutlinedStyle"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="8dp"
                     android:layout_weight="1"
+                    android:maxLines="1"
+                    android:paddingHorizontal="6dp"
                     android:text="Tes Cabut"
-                    android:textSize="11sp" />
+                    android:textSize="12sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
 
                 <Button
                     android:id="@+id/btnTestSlow"
                     style="?attr/materialButtonOutlinedStyle"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
+                    android:layout_height="44dp"
                     android:layout_weight="1"
+                    android:maxLines="1"
+                    android:paddingHorizontal="4dp"
                     android:text="Tes Lambat"
+                    android:textSize="11sp" />
+
+                <Button
+                    android:id="@+id/btnTestLow"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:maxLines="1"
+                    android:paddingHorizontal="4dp"
+                    android:text="Tes Lowbat"
                     android:textSize="11sp" />
 
                 <Button
                     android:id="@+id/btnTestFull"
                     style="?attr/materialButtonOutlinedStyle"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="6dp"
                     android:layout_weight="1"
+                    android:maxLines="1"
+                    android:paddingHorizontal="4dp"
                     android:text="Tes Full"
                     android:textSize="11sp" />
             </LinearLayout>
@@ -1344,7 +1551,7 @@
                 style="?attr/materialButtonOutlinedStyle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="10dp"
                 android:text="Izinkan Tampil di Atas Aplikasi (Pop-up)" />
 
             <Button
