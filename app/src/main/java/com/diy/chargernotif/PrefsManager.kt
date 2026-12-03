@@ -35,9 +35,24 @@ class PrefsManager(private val context: Context) {
         get() = prefs.getBoolean("use_beep", false)
         set(value) = prefs.edit().putBoolean("use_beep", value).apply()
 
+    /** Paksa bunyi via jalur Alarm & naikkan volume sementara meskipun HP Silent / DND */
+    var overrideSilentDnd: Boolean
+        get() = prefs.getBoolean("override_silent_dnd", true)
+        set(value) = prefs.edit().putBoolean("override_silent_dnd", value).apply()
+
     var voiceMode: String
         get() = prefs.getString("voice_mode", VOICE_MODE_ONLINE_AI) ?: VOICE_MODE_ONLINE_AI
         set(value) = prefs.edit().putString("voice_mode", value).apply()
+
+    /** Kode bahasa target TTS: "id", "ja", "en", "ko", "jv", "su" */
+    var ttsLanguageCode: String
+        get() = prefs.getString("tts_language_code", "id") ?: "id"
+        set(value) = prefs.edit().putString("tts_language_code", value).apply()
+
+    /** Otomatis terjemahkan kalimat input ke bahasa target sebelum dibacakan */
+    var autoTranslateTts: Boolean
+        get() = prefs.getBoolean("auto_translate_tts", true)
+        set(value) = prefs.edit().putBoolean("auto_translate_tts", value).apply()
 
     var voiceSpeed: Float
         get() = prefs.getFloat("voice_speed", 1.15f).coerceIn(0.7f, 2.0f)
@@ -59,7 +74,6 @@ class PrefsManager(private val context: Context) {
         get() = prefs.getString("elevenlabs_voice_id", "21m00Tcm4TlvDq8ikWAM") ?: "21m00Tcm4TlvDq8ikWAM"
         set(value) = prefs.edit().putString("elevenlabs_voice_id", value.trim()).apply()
 
-    /** URI file MP3 atau hasil rekaman untuk tiap kejadian */
     var mp3UriPlug: String
         get() = prefs.getString("mp3_uri_plug", "") ?: ""
         set(value) = prefs.edit().putString("mp3_uri_plug", value).apply()
@@ -84,7 +98,6 @@ class PrefsManager(private val context: Context) {
         get() = prefs.getBoolean("speak_telemetry_after_mp3", true)
         set(value) = prefs.edit().putBoolean("speak_telemetry_after_mp3", value).apply()
 
-    /** Kata-kata voice yang bisa diedit user (mendukung variabel {pct}, {ma}, {durasi}, {jam}) */
     var customTextPlug: String
         get() = prefs.getString("custom_text_plug", DEFAULT_TEXT_PLUG) ?: DEFAULT_TEXT_PLUG
         set(value) = prefs.edit().putString("custom_text_plug", value.ifBlank { DEFAULT_TEXT_PLUG }).apply()
