@@ -1,0 +1,8 @@
+[
+  {
+    "versionCode": 1,
+    "versionName": "1.0.0",
+    "date": "2026-12-03",
+    "notes": "Initial project setup with Gradle and GitHub Actions build pipeline."
+  }
+]
