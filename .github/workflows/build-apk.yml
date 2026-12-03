@@ -32,7 +32,9 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-          cache: gradle
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Bump version & update history
         id: bump
@@ -156,16 +158,13 @@ jobs:
             echo "key_pass=$GEN_PASS" >> "$GITHUB_ENV"
           fi
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
       - name: Build Signed Release APK
         env:
           KEYSTORE_FILE: ${{ github.workspace }}/release.jks
           KEYSTORE_PASSWORD: ${{ env.store_pass }}
           KEY_ALIAS: ${{ env.key_alias }}
           KEY_PASSWORD: ${{ env.key_pass }}
-        run: ./gradlew assembleRelease
+        run: gradle assembleRelease --no-daemon
 
       - name: Prepare Release APK File
         run: |
