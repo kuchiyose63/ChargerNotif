@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 59,
+    "versionName": "1.0.58",
+    "date": "2026-12-03",
+    "notes": "Update OnlineAiTtsPlayer.kt"
+  },
+  {
     "versionCode": 58,
     "versionName": "1.0.57",
     "date": "2026-12-03",

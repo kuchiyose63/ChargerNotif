@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.58] (Code: 59) - 2026-12-03
+- Update OnlineAiTtsPlayer.kt
+
 ## [1.0.57] (Code: 58) - 2026-12-03
 - Update PrefsManager.kt
 
