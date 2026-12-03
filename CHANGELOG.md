@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.13] (Code: 14) - 2026-12-03
+- Create ic_launcher_round.xml
+
 ## [1.0.12] (Code: 13) - 2026-12-03
 - Create mipmap-anydpi-v26/ic_launcher.xml
 

@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 14,
+    "versionName": "1.0.13",
+    "date": "2026-12-03",
+    "notes": "Create ic_launcher_round.xml"
+  },
+  {
     "versionCode": 13,
     "versionName": "1.0.12",
     "date": "2026-12-03",
