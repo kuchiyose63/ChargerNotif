@@ -25,6 +25,7 @@ import android.os.VibratorManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -54,6 +55,10 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         updatePersistentNotification(force = true)
     }
 
+    private val unplugDebounceRunnable = Runnable {
+        handleConfirmedUnplug()
+    }
+
     private val repeatVoiceRunnable = Runnable {
         if (isVoiceLoopActive && repeatCount < MAX_REPEAT_COUNT) {
             repeatCount++
@@ -76,47 +81,27 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
-                Intent.ACTION_POWER_CONNECTED -> {
-                    lowBatAlerted = false
+                ACTION_STOP_VOICE -> {
                     stopVoiceLoop()
                     cancelAlertNotification()
+                }
+
+                Intent.ACTION_POWER_CONNECTED -> {
+                    // Batalkan deteksi cabut jika ini hanyalah putus-sambung handshake Fast Charging Samsung
+                    mainHandler.removeCallbacks(unplugDebounceRunnable)
+                    lowBatAlerted = false
                     updatePersistentNotification(force = true)
+
+                    // Tunggu 2.8 detik agar lingkaran animasi Samsung selesai & protokol AFC/PD aktif
                     mainHandler.removeCallbacks(stabilizationRunnable)
                     mainHandler.postDelayed(stabilizationRunnable, STABILIZATION_DELAY_MS)
                 }
 
                 Intent.ACTION_POWER_DISCONNECTED -> {
                     mainHandler.removeCallbacks(stabilizationRunnable)
-                    fullBatAlerted = false
-                    updatePersistentNotification(force = true)
-
-                    val telemetry = BatteryTelemetryHelper.readTelemetry(this@BatteryMonitorService, prefs)
-                    val pct = telemetry.percentage
-
-                    if (pct >= prefs.fullBatteryThreshold) {
-                        stopVoiceLoop()
-                        cancelAlertNotification()
-                        return
-                    }
-
-                    if (prefs.notifyPlugUnplug) {
-                        val spoken = prefs.formatSpokenTemplate(
-                            template = prefs.customTextUnplug,
-                            pct = pct,
-                            ma = telemetry.absCurrentMa,
-                            duration = telemetry.durationText,
-                            finishClockSpoken = telemetry.finishTimeSpoken
-                        )
-                        triggerAlert(
-                            event = AlertEvent.UNPLUGGED,
-                            popupShortTitle = "Charger Dicabut!",
-                            notifTitle = "Charger Dilepas ($pct%)",
-                            notifMessage = spoken,
-                            spokenText = spoken,
-                            telemetryOnlySpoken = "Sisa baterai $pct persen.",
-                            openPopup = prefs.showPopupAlert
-                        )
-                    }
+                    mainHandler.removeCallbacks(unplugDebounceRunnable)
+                    // Tunggu 1.5 detik untuk memastikan kabel benar-benar dicabut (bukan handshake 5V->9V)
+                    mainHandler.postDelayed(unplugDebounceRunnable, UNPLUG_DEBOUNCE_MS)
                 }
 
                 Intent.ACTION_BATTERY_CHANGED -> {
@@ -177,6 +162,42 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                     }
                 }
             }
+        }
+    }
+
+    private fun handleConfirmedUnplug() {
+        val telemetry = BatteryTelemetryHelper.readTelemetry(this, prefs)
+        // Jika ternyata sudah terhubung lagi dalam 1.5 detik (handshake), abaikan
+        if (telemetry.isCharging) return
+
+        SystemChargeListenerService.clearCache()
+        fullBatAlerted = false
+        updatePersistentNotification(force = true)
+
+        val pct = telemetry.percentage
+        if (pct >= prefs.fullBatteryThreshold) {
+            stopVoiceLoop()
+            cancelAlertNotification()
+            return
+        }
+
+        if (prefs.notifyPlugUnplug) {
+            val spoken = prefs.formatSpokenTemplate(
+                template = prefs.customTextUnplug,
+                pct = pct,
+                ma = telemetry.absCurrentMa,
+                duration = telemetry.durationText,
+                finishClockSpoken = telemetry.finishTimeSpoken
+            )
+            triggerAlert(
+                event = AlertEvent.UNPLUGGED,
+                popupShortTitle = "Charger Dicabut!",
+                notifTitle = "Charger Dilepas ($pct%)",
+                notifMessage = spoken,
+                spokenText = spoken,
+                telemetryOnlySpoken = "Sisa baterai $pct persen.",
+                openPopup = prefs.showPopupAlert
+            )
         }
     }
 
@@ -270,11 +291,17 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         startForeground(SERVICE_NOTIF_ID, buildPersistentNotification())
 
         val filter = IntentFilter().apply {
+            addAction(ACTION_STOP_VOICE)
             addAction(Intent.ACTION_BATTERY_CHANGED)
             addAction(Intent.ACTION_POWER_CONNECTED)
             addAction(Intent.ACTION_POWER_DISCONNECTED)
         }
-        registerReceiver(batteryReceiver, filter)
+        ContextCompat.registerReceiver(
+            this,
+            batteryReceiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         isReceiverRegistered = true
     }
 
@@ -634,13 +661,13 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val stopIntent = Intent(this, BatteryMonitorService::class.java).apply {
-            action = ACTION_STOP_VOICE
+        val stopBroadcast = Intent(ACTION_STOP_VOICE).apply {
+            setPackage(packageName)
         }
-        val stopPending = PendingIntent.getService(
+        val stopPending = PendingIntent.getBroadcast(
             this,
             9911,
-            stopIntent,
+            stopBroadcast,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -704,7 +731,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         val pct = telemetry.percentage
 
         val titleText = if (telemetry.isCharging) {
-            "Mengisi Daya • $pct%"
+            "${telemetry.speedLabel} • $pct%"
         } else {
             "Baterai • $pct%"
         }
@@ -759,6 +786,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(stabilizationRunnable)
+        mainHandler.removeCallbacks(unplugDebounceRunnable)
         stopVoiceLoop()
         cancelAlertNotification()
         if (isReceiverRegistered) {
@@ -778,7 +806,10 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         const val ACTION_STOP_VOICE = "com.diy.chargernotif.ACTION_STOP_VOICE"
         const val EXTRA_TEST_SLOT = "extra_test_slot"
 
-        private const val STABILIZATION_DELAY_MS = 6000L
+        // Jeda 2.8 detik saat colok: melewati lingkaran animasi Samsung + negosiasi AFC/PD selesai
+        private const val STABILIZATION_DELAY_MS = 2800L
+        // Jeda 1.5 detik saat cabut: menelan putus-sambung handshake 5V -> 9V Samsung
+        private const val UNPLUG_DEBOUNCE_MS = 1500L
         private const val REPEAT_GAP_MS = 2500L
         private const val MAX_REPEAT_COUNT = 15
 
