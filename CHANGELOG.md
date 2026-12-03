@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.31] (Code: 32) - 2026-12-03
+- Update BatteryMonitorService.kt
+
 ## [1.0.30] (Code: 31) - 2026-12-03
 - Update AndroidManifest.xml
 
