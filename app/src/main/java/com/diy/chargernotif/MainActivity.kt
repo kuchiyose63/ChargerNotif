@@ -231,6 +231,12 @@ class MainActivity : AppCompatActivity() {
 
         val switchSpeakAfterMp3 = findViewById<MaterialSwitch>(R.id.switchSpeakAfterMp3)
 
+        val etRepeatPlug = findViewById<EditText>(R.id.etRepeatPlug)
+        val etRepeatUnplug = findViewById<EditText>(R.id.etRepeatUnplug)
+        val etRepeatSlow = findViewById<EditText>(R.id.etRepeatSlow)
+        val etRepeatLow = findViewById<EditText>(R.id.etRepeatLow)
+        val etRepeatFull = findViewById<EditText>(R.id.etRepeatFull)
+
         val etTextPlug = findViewById<EditText>(R.id.etTextPlug)
         val etTextUnplug = findViewById<EditText>(R.id.etTextUnplug)
         val etTextSlow = findViewById<EditText>(R.id.etTextSlow)
@@ -245,6 +251,7 @@ class MainActivity : AppCompatActivity() {
         val btnTestPlug = findViewById<Button>(R.id.btnTestPlug)
         val btnTestUnplug = findViewById<Button>(R.id.btnTestUnplug)
         val btnTestSlow = findViewById<Button>(R.id.btnTestSlow)
+        val btnTestLow = findViewById<Button>(R.id.btnTestLow)
         val btnTestFull = findViewById<Button>(R.id.btnTestFull)
         val btnOverlayPerm = findViewById<Button>(R.id.btnOverlayPerm)
         val btnBatteryOpt = findViewById<Button>(R.id.btnBatteryOpt)
@@ -362,6 +369,12 @@ class MainActivity : AppCompatActivity() {
 
             switchSpeakAfterMp3.isChecked = prefs.speakTelemetryAfterMp3
             updateMp3ButtonLabels()
+
+            etRepeatPlug.setText(prefs.repeatPlug.toString())
+            etRepeatUnplug.setText(prefs.repeatUnplug.toString())
+            etRepeatSlow.setText(prefs.repeatSlow.toString())
+            etRepeatLow.setText(prefs.repeatLow.toString())
+            etRepeatFull.setText(prefs.repeatFull.toString())
 
             etTextPlug.setText(prefs.customTextPlug)
             etTextUnplug.setText(prefs.customTextUnplug)
@@ -486,6 +499,12 @@ class MainActivity : AppCompatActivity() {
             prefs.elevenLabsVoiceId = etElevenVoiceId.text.toString()
             prefs.speakTelemetryAfterMp3 = switchSpeakAfterMp3.isChecked
 
+            prefs.repeatPlug = etRepeatPlug.text.toString().toIntOrNull()?.coerceIn(1, 30) ?: prefs.repeatPlug
+            prefs.repeatUnplug = etRepeatUnplug.text.toString().toIntOrNull()?.coerceIn(1, 30) ?: prefs.repeatUnplug
+            prefs.repeatSlow = etRepeatSlow.text.toString().toIntOrNull()?.coerceIn(1, 30) ?: prefs.repeatSlow
+            prefs.repeatLow = etRepeatLow.text.toString().toIntOrNull()?.coerceIn(1, 30) ?: prefs.repeatLow
+            prefs.repeatFull = etRepeatFull.text.toString().toIntOrNull()?.coerceIn(1, 30) ?: prefs.repeatFull
+
             prefs.customTextPlug = etTextPlug.text.toString()
             prefs.customTextUnplug = etTextUnplug.text.toString()
             prefs.customTextSlow = etTextSlow.text.toString()
@@ -520,6 +539,10 @@ class MainActivity : AppCompatActivity() {
             applyFormToPrefs()
             triggerTestSlot("slow")
         }
+        btnTestLow.setOnClickListener {
+            applyFormToPrefs()
+            triggerTestSlot("low")
+        }
         btnTestFull.setOnClickListener {
             applyFormToPrefs()
             triggerTestSlot("full")
@@ -547,7 +570,7 @@ class MainActivity : AppCompatActivity() {
         btnResetAll.setOnClickListener {
             AlertDialog.Builder(this)
                 .setTitle("Reset Pengaturan?")
-                .setMessage("Semua teks voice, bahasa, batas persentase, file rekaman suara, dan cache audio akan dikembalikan ke pengaturan awal.")
+                .setMessage("Semua teks voice, jumlah pengulangan, bahasa, batas persentase, file rekaman suara, dan cache audio akan dikembalikan ke pengaturan awal.")
                 .setPositiveButton("Ya, Reset") { _, _ ->
                     prefs.resetAllToDefault()
                     populateFormFromPrefs()
@@ -695,7 +718,6 @@ class MainActivity : AppCompatActivity() {
         chargingGaugeView.updateTelemetry(t.percentage, t.signedCurrentMa, t.speedTier)
         liveChartView.addSample(t.absCurrentMa, t.speedTier)
 
-        // Sinkronkan maskot robot & tanda status di Monitor Live
         val (mascotState, mascotStatusText, badgeColorHex) = when {
             t.isCharging && t.percentage >= prefs.fullBatteryThreshold ->
                 Triple(MascotState.FULL_BATTERY, "Target Penuh!", "#22C55E")
