@@ -26,6 +26,29 @@ class PrefsManager(context: Context) {
         get() = prefs.getBoolean("use_tts", true)
         set(value) = prefs.edit().putBoolean("use_tts", value).apply()
 
+    var useBeep: Boolean
+        get() = prefs.getBoolean("use_beep", false)
+        set(value) = prefs.edit().putBoolean("use_beep", value).apply()
+
+    var showPopupAlert: Boolean
+        get() = prefs.getBoolean("show_popup_alert", true)
+        set(value) = prefs.edit().putBoolean("show_popup_alert", value).apply()
+
+    /** "normal" atau "anime" */
+    var ttsStyle: String
+        get() = prefs.getString("tts_style", STYLE_ANIME) ?: STYLE_ANIME
+        set(value) = prefs.edit().putString("tts_style", value).apply()
+
+    /** Batas minimal arus normal dalam mA (di bawah ini dianggap charger lemot) */
+    var slowChargerThresholdMa: Int
+        get() = prefs.getInt("slow_charger_threshold_ma", 1000)
+        set(value) = prefs.edit().putInt("slow_charger_threshold_ma", value.coerceIn(200, 5000)).apply()
+
+    /** Kapasitas baterai perangkat dalam mAh untuk fallback estimasi waktu */
+    var batteryCapacityMah: Int
+        get() = prefs.getInt("battery_capacity_mah", 5000)
+        set(value) = prefs.edit().putInt("battery_capacity_mah", value.coerceIn(1000, 15000)).apply()
+
     var quietStartHour: Int
         get() = prefs.getInt("quiet_start_hour", 22)
         set(value) = prefs.edit().putInt("quiet_start_hour", value.coerceIn(0, 23)).apply()
@@ -41,5 +64,10 @@ class PrefsManager(context: Context) {
         } else {
             currentHour >= quietStartHour || currentHour < quietEndHour
         }
+    }
+
+    companion object {
+        const val STYLE_NORMAL = "normal"
+        const val STYLE_ANIME = "anime"
     }
 }
