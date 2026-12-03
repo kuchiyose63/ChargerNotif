@@ -8,9 +8,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.BatteryManager
 import android.os.Build
+import android.os.Bundle
 import android.os.IBinder
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -24,6 +26,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
     private lateinit var prefs: PrefsManager
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var pendingSpokenText: String? = null
 
     private var lowBatAlerted = false
     private var fullBatAlerted = false
@@ -116,23 +119,57 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
-            val res = tts?.setLanguage(Locale("id", "ID"))
+            val idLocale = Locale("id", "ID")
+            val res = tts?.setLanguage(idLocale)
             if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
                 tts?.language = Locale.getDefault()
             }
+            tts?.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
             ttsReady = true
+            pendingSpokenText?.let { text ->
+                pendingSpokenText = null
+                speakNow(text)
+            }
         }
+    }
+
+    private fun speakNow(text: String) {
+        val params = Bundle().apply {
+            putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f)
+        }
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, params, "alert_${System.currentTimeMillis()}")
     }
 
     private fun triggerAlert(title: String, message: String, spokenText: String) {
         val quiet = prefs.isQuietHoursNow()
 
         if (!quiet) {
-            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-            RingtoneManager.getRingtone(applicationContext, uri)?.play()
+            try {
+                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                val ringtone = RingtoneManager.getRingtone(applicationContext, uri)
+                if (ringtone != null) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        ringtone.audioAttributes = AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    }
+                    ringtone.play()
+                }
+            } catch (_: Exception) {
+            }
 
-            if (prefs.useTts && ttsReady) {
-                tts?.speak(spokenText, TextToSpeech.QUEUE_FLUSH, null, "alert_utterance")
+            if (prefs.useTts) {
+                if (ttsReady) {
+                    speakNow(spokenText)
+                } else {
+                    pendingSpokenText = spokenText
+                }
             }
 
             vibrateOnce()
@@ -185,6 +222,11 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
     private fun createNotificationChannels() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(NotificationManager::class.java)
+            val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val audioAttrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
 
             val serviceChannel = NotificationChannel(
                 SERVICE_CHANNEL_ID,
@@ -195,7 +237,10 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                 ALERT_CHANNEL_ID,
                 "Notifikasi Charger & Baterai",
                 NotificationManager.IMPORTANCE_HIGH
-            )
+            ).apply {
+                setSound(soundUri, audioAttrs)
+                enableVibration(true)
+            }
 
             manager.createNotificationChannel(serviceChannel)
             manager.createNotificationChannel(alertChannel)
