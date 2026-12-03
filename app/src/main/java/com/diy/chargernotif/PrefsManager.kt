@@ -1,9 +1,10 @@
 package com.diy.chargernotif
 
 import android.content.Context
+import java.io.File
 import java.util.Calendar
 
-class PrefsManager(context: Context) {
+class PrefsManager(private val context: Context) {
     private val prefs = context.getSharedPreferences("charger_notif_prefs", Context.MODE_PRIVATE)
 
     var isServiceEnabled: Boolean
@@ -38,12 +39,10 @@ class PrefsManager(context: Context) {
         get() = prefs.getString("voice_mode", VOICE_MODE_ONLINE_AI) ?: VOICE_MODE_ONLINE_AI
         set(value) = prefs.edit().putString("voice_mode", value).apply()
 
-    /** Kecepatan bicara universal (0.7f - 2.0f), berlaku untuk Online AI, Lokal TTS, & MP3/Rekaman */
     var voiceSpeed: Float
         get() = prefs.getFloat("voice_speed", 1.15f).coerceIn(0.7f, 2.0f)
         set(value) = prefs.edit().putFloat("voice_speed", value.coerceIn(0.7f, 2.0f)).apply()
 
-    /** Nada/pitch suara (0.7f - 1.6f) */
     var voicePitch: Float
         get() = prefs.getFloat("voice_pitch", 1.10f).coerceIn(0.7f, 1.6f)
         set(value) = prefs.edit().putFloat("voice_pitch", value.coerceIn(0.7f, 1.6f)).apply()
@@ -65,6 +64,10 @@ class PrefsManager(context: Context) {
         get() = prefs.getString("mp3_uri_plug", "") ?: ""
         set(value) = prefs.edit().putString("mp3_uri_plug", value).apply()
 
+    var mp3UriUnplug: String
+        get() = prefs.getString("mp3_uri_unplug", "") ?: ""
+        set(value) = prefs.edit().putString("mp3_uri_unplug", value).apply()
+
     var mp3UriSlow: String
         get() = prefs.getString("mp3_uri_slow", "") ?: ""
         set(value) = prefs.edit().putString("mp3_uri_slow", value).apply()
@@ -85,6 +88,10 @@ class PrefsManager(context: Context) {
     var customTextPlug: String
         get() = prefs.getString("custom_text_plug", DEFAULT_TEXT_PLUG) ?: DEFAULT_TEXT_PLUG
         set(value) = prefs.edit().putString("custom_text_plug", value.ifBlank { DEFAULT_TEXT_PLUG }).apply()
+
+    var customTextUnplug: String
+        get() = prefs.getString("custom_text_unplug", DEFAULT_TEXT_UNPLUG) ?: DEFAULT_TEXT_UNPLUG
+        set(value) = prefs.edit().putString("custom_text_unplug", value.ifBlank { DEFAULT_TEXT_UNPLUG }).apply()
 
     var customTextSlow: String
         get() = prefs.getString("custom_text_slow", DEFAULT_TEXT_SLOW) ?: DEFAULT_TEXT_SLOW
@@ -129,6 +136,15 @@ class PrefsManager(context: Context) {
             .replace("{jam}", finishClockSpoken)
     }
 
+    fun resetAllToDefault() {
+        prefs.edit().clear().apply()
+        try {
+            File(context.filesDir, "recorded_voices").listFiles()?.forEach { it.delete() }
+            File(context.filesDir, "tts_cache").listFiles()?.forEach { it.delete() }
+        } catch (_: Exception) {
+        }
+    }
+
     companion object {
         const val VOICE_MODE_LOCAL_TTS = "local_tts"
         const val VOICE_MODE_ONLINE_AI = "online_ai"
@@ -140,6 +156,8 @@ class PrefsManager(context: Context) {
 
         const val DEFAULT_TEXT_PLUG =
             "Charger terhubung! Baterai {pct} persen, arus masuk {ma} miliampere. Estimasi penuh dalam {durasi}, selesai {jam}."
+        const val DEFAULT_TEXT_UNPLUG =
+            "Woi! Siapa yang nyabut charger nih?! Baterai baru {pct} persen tau!"
         const val DEFAULT_TEXT_SLOW =
             "Heh! Baterai {pct} persen tapi arus cuma {ma} miliampere! Selesai {jam}. Chargerrr lemottt, ganti aja dehh!"
         const val DEFAULT_TEXT_LOW =
