@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.2] (Code: 3) - 2026-12-03
+- Update build-apk.yml
+
 ## [1.0.1] (Code: 2) - 2026-12-03
 - Create .github/workflows/build-apk.yml
 
