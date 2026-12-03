@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.47] (Code: 48) - 2026-12-03
+- Update BatteryTelemetryHelper.kt
+
 ## [1.0.46] (Code: 47) - 2026-12-03
 - Create AppPowerMonitorHelper.kt
 
