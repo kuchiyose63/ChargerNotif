@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.25] (Code: 26) - 2026-12-03
+- Update BatteryMonitorService.kt
+
 ## [1.0.24] (Code: 25) - 2026-12-03
 - Create MainActivity.kt
 
