@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.75] (Code: 76) - 2026-12-03
+- Update AndroidManifest.xml
+
 ## [1.0.74] (Code: 75) - 2026-12-03
 - Create SystemChargeListenerService.kt
 
