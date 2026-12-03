@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -29,6 +30,7 @@ data class BatteryTelemetry(
     val healthText: String,
     val technology: String,
     val plugSourceText: String,
+    val chargerTypeDetail: String,
     val speedTier: ChargeSpeedTier,
     val speedLabel: String,
     val isSlowCharger: Boolean,
@@ -84,6 +86,8 @@ object BatteryTelemetryHelper {
             ChargeSpeedTier.DISCHARGING -> "DIGUNAKAN"
         }
 
+        val chargerTypeDetail = detectChargerTypeAndProtocol(isCharging, plugged, powerWatt)
+
         val isSlow = speedTier == ChargeSpeedTier.SLOW_CHARGING
         val targetPct = prefs.fullBatteryThreshold.coerceAtLeast(pct)
 
@@ -107,6 +111,7 @@ object BatteryTelemetryHelper {
             healthText = healthText,
             technology = tech,
             plugSourceText = plugSourceText,
+            chargerTypeDetail = chargerTypeDetail,
             speedTier = speedTier,
             speedLabel = speedLabel,
             isSlowCharger = isSlow,
@@ -127,12 +132,6 @@ object BatteryTelemetryHelper {
         }
     }
 
-    /**
-     * Deteksi otomatis standar sistem Android & daya charger:
-     * - USB PC / arus < 900 mA (atau daya < 4.5W) -> Cas Lambat
-     * - Daya >= 15W atau arus >= 2400 mA -> Fast Charging
-     * - Sisanya -> Normal Charging
-     */
     private fun classifyChargeSpeed(
         isCharging: Boolean,
         plugged: Int,
@@ -144,6 +143,56 @@ object BatteryTelemetryHelper {
         if (absMa > 0 && (absMa < 900 || powerWatt < 4.5)) return ChargeSpeedTier.SLOW_CHARGING
         if (powerWatt >= 14.5 || absMa >= 2400) return ChargeSpeedTier.FAST_CHARGING
         return ChargeSpeedTier.NORMAL_CHARGING
+    }
+
+    /**
+     * Membaca protokol charger dari sysfs (jika diizinkan perangkat) + klasifikasi kelas daya Watt
+     */
+    private fun detectChargerTypeAndProtocol(
+        isCharging: Boolean,
+        plugged: Int,
+        powerWatt: Double
+    ): String {
+        if (!isCharging) return "Tidak Terhubung"
+
+        val kernelProto = readSysfsChargerProtocol()
+        val powerClass = when {
+            plugged == BatteryManager.BATTERY_PLUGGED_WIRELESS -> "Wireless Qi Charger"
+            plugged == BatteryManager.BATTERY_PLUGGED_USB -> "Port USB PC (5V Standar)"
+            powerWatt >= 25.0 -> "Super / Hyper Charge (>=25W)"
+            powerWatt >= 14.5 -> "Fast Charger (PD / QC)"
+            powerWatt >= 7.5 -> "Adaptor Standar (10W-12W)"
+            powerWatt > 0.1 -> "Adaptor Daya Rendah (<7.5W)"
+            else -> "Adaptor AC"
+        }
+
+        return if (!kernelProto.isNullOrBlank()) {
+            "$kernelProto • $powerClass"
+        } else {
+            powerClass
+        }
+    }
+
+    private fun readSysfsChargerProtocol(): String? {
+        val candidatePaths = listOf(
+            "/sys/class/power_supply/usb/real_type",
+            "/sys/class/power_supply/usb/type",
+            "/sys/class/power_supply/main/real_type",
+            "/sys/class/power_supply/ac/type"
+        )
+        for (path in candidatePaths) {
+            try {
+                val file = File(path)
+                if (file.exists() && file.canRead()) {
+                    val raw = file.readText().trim()
+                    if (raw.isNotBlank() && !raw.equals("Unknown", ignoreCase = true)) {
+                        return raw
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return null
     }
 
     private fun estimateChargeMinutes(
