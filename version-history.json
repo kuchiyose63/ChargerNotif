@@ -1,5 +1,11 @@
 [
   {
+    "versionCode": 34,
+    "versionName": "1.0.33",
+    "date": "2026-12-03",
+    "notes": "Update MainActivity.kt"
+  },
+  {
     "versionCode": 33,
     "versionName": "1.0.32",
     "date": "2026-12-03",
