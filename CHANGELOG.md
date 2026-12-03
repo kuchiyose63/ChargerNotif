@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.37] (Code: 38) - 2026-12-03
+- Create LiveCurrentChartView.kt
+
 ## [1.0.36] (Code: 37) - 2026-12-03
 - Create ChargingGaugeView.kt
 
