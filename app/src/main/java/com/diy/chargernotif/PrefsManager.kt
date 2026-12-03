@@ -40,6 +40,11 @@ class PrefsManager(private val context: Context) {
         get() = prefs.getBoolean("override_silent_dnd", true)
         set(value) = prefs.edit().putBoolean("override_silent_dnd", value).apply()
 
+    /** Target persentase volume Alarm saat Override Silent/DND aktif (10% - 100%) */
+    var overrideVolumePercent: Int
+        get() = prefs.getInt("override_volume_percent", 85).coerceIn(10, 100)
+        set(value) = prefs.edit().putInt("override_volume_percent", value.coerceIn(10, 100)).apply()
+
     var voiceMode: String
         get() = prefs.getString("voice_mode", VOICE_MODE_ONLINE_AI) ?: VOICE_MODE_ONLINE_AI
         set(value) = prefs.edit().putString("voice_mode", value).apply()
