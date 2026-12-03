@@ -18,6 +18,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -39,6 +40,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
     private var fullBatAlerted = false
     private var isReceiverRegistered = false
     private var savedAlarmVolume: Int? = null
+    private var lastNotifUpdateMs: Long = 0L
 
     // State pengulangan suara sampai tombol Tutup ditekan
     private var isVoiceLoopActive = false
@@ -46,10 +48,10 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
     private var activeLoopEvent: AlertEvent? = null
     private var activeLoopFullText: String = ""
     private var activeLoopTelemetryText: String = ""
-    private var activeAlertNotifId: Int = 0
 
     private val stabilizationRunnable = Runnable {
         handleChargerStabilized()
+        updatePersistentNotification(force = true)
     }
 
     private val repeatVoiceRunnable = Runnable {
@@ -77,6 +79,8 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                 Intent.ACTION_POWER_CONNECTED -> {
                     lowBatAlerted = false
                     stopVoiceLoop()
+                    cancelAlertNotification()
+                    updatePersistentNotification(force = true)
                     mainHandler.removeCallbacks(stabilizationRunnable)
                     mainHandler.postDelayed(stabilizationRunnable, STABILIZATION_DELAY_MS)
                 }
@@ -84,6 +88,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                 Intent.ACTION_POWER_DISCONNECTED -> {
                     mainHandler.removeCallbacks(stabilizationRunnable)
                     fullBatAlerted = false
+                    updatePersistentNotification(force = true)
 
                     val telemetry = BatteryTelemetryHelper.readTelemetry(this@BatteryMonitorService, prefs)
                     val pct = telemetry.percentage
@@ -91,6 +96,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                     // Jangan bunyikan notif dicabut jika baterai sudah mencapai target penuh
                     if (pct >= prefs.fullBatteryThreshold) {
                         stopVoiceLoop()
+                        cancelAlertNotification()
                         return
                     }
 
@@ -115,6 +121,8 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
                 }
 
                 Intent.ACTION_BATTERY_CHANGED -> {
+                    updatePersistentNotification(force = false)
+
                     val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
                     val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
                     if (level < 0 || scale <= 0) return
@@ -283,11 +291,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         when (intent?.action) {
             ACTION_STOP_VOICE -> {
                 stopVoiceLoop()
-                if (activeAlertNotifId != 0) {
-                    val manager = getSystemService(NotificationManager::class.java)
-                    manager.cancel(activeAlertNotifId)
-                    activeAlertNotifId = 0
-                }
+                cancelAlertNotification()
                 return START_STICKY
             }
 
@@ -333,7 +337,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
 
         lowBatAlerted = false
         fullBatAlerted = false
-        startForeground(SERVICE_NOTIF_ID, buildPersistentNotification())
+        updatePersistentNotification(force = true)
         return START_STICKY
     }
 
@@ -471,6 +475,14 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         restoreAlarmVolumeIfNeeded()
     }
 
+    private fun cancelAlertNotification() {
+        try {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.cancel(ALERT_NOTIF_ID)
+        } catch (_: Exception) {
+        }
+    }
+
     private fun onSingleCycleFinished() {
         if (isVoiceLoopActive && repeatCount < MAX_REPEAT_COUNT) {
             mainHandler.removeCallbacks(repeatVoiceRunnable)
@@ -564,6 +576,23 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun wakeScreenBriefly() {
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            if (!pm.isInteractive) {
+                val wl = pm.newWakeLock(
+                    PowerManager.FULL_WAKE_LOCK or
+                        PowerManager.ACQUIRE_CAUSES_WAKEUP or
+                        PowerManager.ON_AFTER_RELEASE,
+                    "ChargerNotif:AlertWakeLock"
+                )
+                wl.acquire(3500L)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     private fun triggerAlert(
         event: AlertEvent,
         popupShortTitle: String,
@@ -577,6 +606,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         val quiet = !bypassQuietHours && prefs.isQuietHoursNow()
 
         if (!quiet) {
+            wakeScreenBriefly()
             vibrateOnce()
             playOptionalBeep()
             val delayMs = if (prefs.useBeep) 360L else 0L
@@ -601,7 +631,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
 
         val fullScreenPending = PendingIntent.getActivity(
             this,
-            (System.currentTimeMillis() % 10000).toInt(),
+            9901,
             popupIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -624,7 +654,8 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setContentIntent(fullScreenPending)
-            .setOngoing(true)
+            .setAutoCancel(true)
+            .setDeleteIntent(stopPending)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Tutup", stopPending)
 
         if (openPopup) {
@@ -635,10 +666,8 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
             }
         }
 
-        val notifId = (System.currentTimeMillis() % Int.MAX_VALUE).toInt()
-        activeAlertNotifId = notifId
         val manager = getSystemService(NotificationManager::class.java)
-        manager.notify(notifId, notifBuilder.build())
+        manager.notify(ALERT_NOTIF_ID, notifBuilder.build())
     }
 
     private fun vibrateOnce() {
@@ -661,14 +690,48 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun updatePersistentNotification(force: Boolean) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastNotifUpdateMs < 5000L) return
+        lastNotifUpdateMs = now
+        try {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.notify(SERVICE_NOTIF_ID, buildPersistentNotification())
+        } catch (_: Exception) {
+        }
+    }
+
     private fun buildPersistentNotification(): Notification {
-        val low = prefs.lowBatteryThreshold
-        val full = prefs.fullBatteryThreshold
+        val telemetry = BatteryTelemetryHelper.readTelemetry(this, prefs)
+        val pct = telemetry.percentage
+
+        val titleText = if (telemetry.isCharging) {
+            "Mengisi Daya • $pct%"
+        } else {
+            "Baterai • $pct%"
+        }
+
+        val bodyText = if (telemetry.isCharging) {
+            "Penuh dlm ${telemetry.durationText} (${telemetry.finishTimeFormatted})"
+        } else {
+            "Est. sisa ${telemetry.durationText}"
+        }
+
+        val openAppIntent = Intent(this, MainActivity::class.java)
+        val openPending = PendingIntent.getActivity(
+            this,
+            9900,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         return NotificationCompat.Builder(this, SERVICE_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_battery_bolt)
-            .setContentTitle("Charger Notif Aktif")
-            .setContentText("Lowbat: $low% • Target Penuh: $full%")
+            .setContentTitle(titleText)
+            .setContentText(bodyText)
+            .setContentIntent(openPending)
             .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
             .build()
     }
@@ -699,6 +762,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
         mainHandler.removeCallbacks(stabilizationRunnable)
         stopVoiceLoop()
+        cancelAlertNotification()
         if (isReceiverRegistered) {
             unregisterReceiver(batteryReceiver)
             isReceiverRegistered = false
@@ -721,6 +785,7 @@ class BatteryMonitorService : Service(), TextToSpeech.OnInitListener {
         private const val MAX_REPEAT_COUNT = 15
 
         private const val SERVICE_NOTIF_ID = 101
+        private const val ALERT_NOTIF_ID = 202
         private const val SERVICE_CHANNEL_ID = "charger_notif_service"
         private const val ALERT_CHANNEL_ID = "charger_notif_alert_v8"
     }
