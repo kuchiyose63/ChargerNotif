@@ -83,7 +83,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingBottom="24dp">
+            android:paddingBottom="28dp">
 
             <!-- Kartu Gauge Lingkaran + Min/Max mA -->
             <com.google.android.material.card.MaterialCardView
@@ -103,8 +103,8 @@
 
                     <com.diy.chargernotif.ChargingGaugeView
                         android:id="@+id/chargingGaugeView"
-                        android:layout_width="220dp"
-                        android:layout_height="220dp" />
+                        android:layout_width="210dp"
+                        android:layout_height="210dp" />
 
                     <LinearLayout
                         android:layout_width="match_parent"
@@ -183,17 +183,19 @@
                             android:id="@+id/tvResetChart"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:padding="4dp"
-                            android:text="Reset"
+                            android:background="#1E293B"
+                            android:paddingHorizontal="10dp"
+                            android:paddingVertical="4dp"
+                            android:text="Reset Grafik"
                             android:textColor="#38BDF8"
-                            android:textSize="12sp"
+                            android:textSize="11sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
                     <com.diy.chargernotif.LiveCurrentChartView
                         android:id="@+id/liveChartView"
                         android:layout_width="match_parent"
-                        android:layout_height="130dp"
+                        android:layout_height="125dp"
                         android:layout_marginTop="6dp" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
@@ -244,7 +246,7 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Kartu Detail Kesehatan, Tegangan, Suhu & Teknologi -->
+            <!-- Kartu Detail Kesehatan, Tipe Charger, Tegangan & Suhu -->
             <com.google.android.material.card.MaterialCardView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -263,7 +265,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="DIAGNOSTIK &amp; KESEHATAN BATERAI"
+                        android:text="DIAGNOSTIK CHARGER &amp; KESEHATAN BATERAI"
                         android:textColor="#38BDF8"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -272,6 +274,30 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="10dp"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="Tipe / Protokol Charger"
+                            android:textColor="#94A3B8"
+                            android:textSize="13sp" />
+
+                        <TextView
+                            android:id="@+id/tvDetailChargerType"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Tidak Terhubung"
+                            android:textColor="#38BDF8"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
                         android:orientation="horizontal">
 
                         <TextView
@@ -302,15 +328,15 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Suhu Baterai"
+                            android:text="Suhu &amp; Tegangan"
                             android:textColor="#94A3B8"
                             android:textSize="13sp" />
 
                         <TextView
-                            android:id="@+id/tvDetailTemp"
+                            android:id="@+id/tvDetailTempVolt"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="0.0 °C"
+                            android:text="0.0 °C • 0.000 V"
                             android:textColor="#F8FAFC"
                             android:textSize="13sp"
                             android:textStyle="bold" />
@@ -326,31 +352,7 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
-                            android:text="Tegangan (Voltage)"
-                            android:textColor="#94A3B8"
-                            android:textSize="13sp" />
-
-                        <TextView
-                            android:id="@+id/tvDetailVoltage"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="0.000 V"
-                            android:textColor="#F8FAFC"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="Sumber Daya &amp; Teknologi"
+                            android:text="Sumber &amp; Teknologi"
                             android:textColor="#94A3B8"
                             android:textSize="13sp" />
 
@@ -366,10 +368,79 @@
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
+            <!-- Kartu Aplikasi Konsumsi Baterai Real-time -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                app:cardBackgroundColor="#111827"
+                app:cardCornerRadius="16dp"
+                app:strokeColor="#1E293B"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="16dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="APLIKASI PEMAKAN BATERAI"
+                            android:textColor="#38BDF8"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvRefreshApps"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="#1E293B"
+                            android:paddingHorizontal="8dp"
+                            android:paddingVertical="3dp"
+                            android:text="Muat Ulang"
+                            android:textColor="#38BDF8"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="Ketuk aplikasi untuk Kill, Sleep, atau Nonaktifkan."
+                        android:textColor="#94A3B8"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btnGrantUsagePerm"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:text="Izinkan Akses Penggunaan Aplikasi" />
+
+                    <LinearLayout
+                        android:id="@+id/containerBatteryApps"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:orientation="vertical" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
         </LinearLayout>
     </ScrollView>
 
-    <!-- TAB 2: PENGATURAN SUARA, BATAS ANGKA & POP-UP -->
+    <!-- TAB 2: PENGATURAN SUARA, REKAM, EDIT TEKS & BATAS ANGKA -->
     <ScrollView
         android:id="@+id/scrollSettingsTab"
         android:layout_width="match_parent"
@@ -382,7 +453,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingBottom="28dp">
+            android:paddingBottom="32dp">
 
             <!-- Saklar Utama -->
             <com.google.android.material.materialswitch.MaterialSwitch
@@ -416,7 +487,7 @@
                 android:text="Bunyi Beep Sebelum Bicara"
                 android:textColor="#F8FAFC" />
 
-            <!-- Input Box Batas Lowbat, Full & Kapasitas (Tanpa Slider) -->
+            <!-- Input Box Batas Lowbat, Full & Kapasitas -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -504,7 +575,7 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- Semua Pilihan Mode Suara & TTS -->
+            <!-- Pilihan Mode Suara / TTS -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -525,7 +596,7 @@
                     android:id="@+id/rbModeOnlineAi"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Online Neural / AI Voice (Suara Natural Indonesia)"
+                    android:text="Online Neural / AI Voice (Render 1x -> Simpan Offline)"
                     android:textColor="#F8FAFC" />
 
                 <RadioButton
@@ -539,7 +610,7 @@
                     android:id="@+id/rbModeCustomMp3"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="MP3 / Audio Custom dari Penyimpanan HP"
+                    android:text="MP3 / Rekaman Suara Sendiri (Auto-Clear)"
                     android:textColor="#F8FAFC" />
 
                 <RadioButton
@@ -549,6 +620,78 @@
                     android:text="Tanpa Suara Bicara (Hanya Notifikasi &amp; Getar)"
                     android:textColor="#94A3B8" />
             </RadioGroup>
+
+            <!-- Kecepatan & Nada Suara Universal -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="#111827"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Kecepatan &amp; Nada Bicara (Berlaku ke Semua Mode)"
+                    android:textColor="#E2E8F0"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Kecepatan (0.7 - 2.0)"
+                            android:textColor="#94A3B8"
+                            android:textSize="12sp" />
+
+                        <EditText
+                            android:id="@+id/etVoiceSpeed"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:hint="1.15"
+                            android:inputType="numberDecimal"
+                            android:textColor="#F8FAFC"
+                            android:textColorHint="#64748B" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Nada / Pitch (0.7 - 1.6)"
+                            android:textColor="#94A3B8"
+                            android:textSize="12sp" />
+
+                        <EditText
+                            android:id="@+id/etVoicePitch"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:hint="1.10"
+                            android:inputType="numberDecimal"
+                            android:textColor="#F8FAFC"
+                            android:textColorHint="#64748B" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
 
             <!-- Panel Pengaturan Online AI TTS -->
             <LinearLayout
@@ -563,7 +706,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Engine Online AI TTS"
+                    android:text="Engine Online AI TTS (Cache Offline Otomatis)"
                     android:textColor="#E2E8F0"
                     android:textSize="13sp"
                     android:textStyle="bold" />
@@ -609,6 +752,14 @@
                     android:inputType="text"
                     android:textColor="#F8FAFC"
                     android:textColorHint="#64748B" />
+
+                <Button
+                    android:id="@+id/btnClearTtsCache"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Hapus Cache Audio Online (Render Ulang)" />
             </LinearLayout>
 
             <!-- Panel Pengaturan TTS Lokal Indonesia -->
@@ -624,34 +775,10 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Pengaturan TTS Lokal Bahasa Indonesia"
+                    android:text="TTS Lokal Perangkat (Bahasa Indonesia)"
                     android:textColor="#E2E8F0"
                     android:textSize="13sp"
                     android:textStyle="bold" />
-
-                <RadioGroup
-                    android:id="@+id/rgLocalStyle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:orientation="horizontal">
-
-                    <RadioButton
-                        android:id="@+id/rbLocalAnime"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Nada Tinggi / Cepat"
-                        android:textColor="#CBD5E1" />
-
-                    <RadioButton
-                        android:id="@+id/rbLocalNormal"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="Normal Kalem"
-                        android:textColor="#CBD5E1" />
-                </RadioGroup>
 
                 <Button
                     android:id="@+id/btnInstallTtsData"
@@ -662,7 +789,7 @@
                     android:text="Unduh / Cek Paket Suara Indonesia di HP" />
             </LinearLayout>
 
-            <!-- Panel Pengaturan MP3 Custom per Kejadian -->
+            <!-- Panel Pengaturan MP3 Custom + Tombol Rekam Auto-Clear -->
             <LinearLayout
                 android:id="@+id/layoutCustomMp3Options"
                 android:layout_width="match_parent"
@@ -675,42 +802,110 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Pilih File Audio MP3 per Kejadian"
+                    android:text="Pilih File MP3 atau Rekam Langsung (Auto-Clear)"
                     android:textColor="#E2E8F0"
                     android:textSize="13sp"
                     android:textStyle="bold" />
 
-                <Button
-                    android:id="@+id/btnPickMp3Plug"
-                    style="?attr/materialButtonOutlinedStyle"
+                <!-- Slot 1: Colok Charger -->
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="1. MP3 Colok Charger: Belum dipilih" />
+                    android:orientation="horizontal">
 
-                <Button
-                    android:id="@+id/btnPickMp3Slow"
-                    style="?attr/materialButtonOutlinedStyle"
+                    <Button
+                        android:id="@+id/btnPickMp3Plug"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="1. Colok Cas: Kosong"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btnRecPlug"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:text="Rekam"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <!-- Slot 2: Cas Lambat -->
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="2. MP3 Cas Lambat: Belum dipilih" />
+                    android:orientation="horizontal">
 
-                <Button
-                    android:id="@+id/btnPickMp3Low"
-                    style="?attr/materialButtonOutlinedStyle"
+                    <Button
+                        android:id="@+id/btnPickMp3Slow"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="2. Cas Lambat: Kosong"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btnRecSlow"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:text="Rekam"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <!-- Slot 3: Baterai Lowbat -->
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="3. MP3 Baterai Lowbat: Belum dipilih" />
+                    android:orientation="horizontal">
 
-                <Button
-                    android:id="@+id/btnPickMp3Full"
-                    style="?attr/materialButtonOutlinedStyle"
+                    <Button
+                        android:id="@+id/btnPickMp3Low"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="3. Lowbat: Kosong"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btnRecLow"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:text="Rekam"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <!-- Slot 4: Baterai Full -->
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="4. MP3 Baterai Full: Belum dipilih" />
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/btnPickMp3Full"
+                        style="?attr/materialButtonOutlinedStyle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="4. Full: Kosong"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/btnRecFull"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:text="Rekam"
+                        android:textSize="12sp" />
+                </LinearLayout>
 
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/switchSpeakAfterMp3"
@@ -719,6 +914,96 @@
                     android:layout_marginTop="8dp"
                     android:text="Sambung baca mA &amp; jam selesai setelah MP3"
                     android:textColor="#CBD5E1" />
+            </LinearLayout>
+
+            <!-- Menu Edit Kata-Kata Voice -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:background="#111827"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="EDIT KATA-KATA VOICE"
+                    android:textColor="#38BDF8"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="Variabel otomatis: {pct} = persen, {ma} = ampere, {durasi} = lama cas, {jam} = jam selesai"
+                    android:textColor="#94A3B8"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="1. Kalimat Saat Colok Charger Normal / Fast"
+                    android:textColor="#CBD5E1"
+                    android:textSize="12sp" />
+
+                <EditText
+                    android:id="@+id/etTextPlug"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="textMultiLine"
+                    android:textColor="#F8FAFC"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="2. Kalimat Saat Terdeteksi Cas Lambat (Setelah 6 Detik)"
+                    android:textColor="#CBD5E1"
+                    android:textSize="12sp" />
+
+                <EditText
+                    android:id="@+id/etTextSlow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="textMultiLine"
+                    android:textColor="#F8FAFC"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="3. Kalimat Saat Baterai Lowbat"
+                    android:textColor="#CBD5E1"
+                    android:textSize="12sp" />
+
+                <EditText
+                    android:id="@+id/etTextLow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="textMultiLine"
+                    android:textColor="#F8FAFC"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="4. Kalimat Saat Baterai Full"
+                    android:textColor="#CBD5E1"
+                    android:textSize="12sp" />
+
+                <EditText
+                    android:id="@+id/etTextFull"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:inputType="textMultiLine"
+                    android:textColor="#F8FAFC"
+                    android:textSize="13sp" />
             </LinearLayout>
 
             <!-- Jam Tenang -->
@@ -768,13 +1053,41 @@
                 android:layout_marginTop="20dp"
                 android:text="Simpan &amp; Terapkan" />
 
-            <Button
-                android:id="@+id/btnTestVoice"
-                style="?attr/materialButtonOutlinedStyle"
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Tes Suara &amp; Pop-up Sekarang" />
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnTestSlow"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Tes Cas Lambat"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/btnTestPlug"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:text="Tes Colok Cas"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/btnTestFull"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:text="Tes Full"
+                    android:textSize="12sp" />
+            </LinearLayout>
 
             <Button
                 android:id="@+id/btnOverlayPerm"
