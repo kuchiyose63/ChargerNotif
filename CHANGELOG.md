@@ -1,5 +1,8 @@
 # Version History
 
+## [1.0.29] (Code: 30) - 2026-12-03
+- Create AlertPopupActivity.kt
+
 ## [1.0.28] (Code: 29) - 2026-12-03
 - Create activity_alert_popup.xml
 
